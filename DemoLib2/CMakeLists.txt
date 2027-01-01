@@ -21,7 +21,7 @@ target_include_directories(DemoLib2 PUBLIC
 
 target_link_libraries(DemoLib2 PUBLIC
 	CommonConsole
-	${DEMOLIB2_SNAPPY_TARGET}
+	snappy
 )
 
 if(MSVC)

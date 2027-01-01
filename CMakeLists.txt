@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(DemoLib2 LANGUAGES CXX)
+project(DemoLib2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,30 +7,28 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(DEMOLIB2_BUILD_EXAMPLES "Build DemoLib2_Test and TF2PubStats (Windows) example executables" ON)
 
-# ---------------------------------------------------------------------------
-# Snappy dependency: prefer local submodule if initialized, else system snappy
-# ---------------------------------------------------------------------------
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/snappy/CMakeLists.txt")
-	if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
-		set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-	endif()
-	set(SNAPPY_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-	set(SNAPPY_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
-	add_subdirectory(snappy)
-	set(DEMOLIB2_SNAPPY_TARGET snappy)
-else()
-	find_package(Snappy CONFIG QUIET)
-	if(TARGET Snappy::snappy)
-		set(DEMOLIB2_SNAPPY_TARGET Snappy::snappy)
+include(cmake/get_cpm.cmake)
+
+CPMAddPackage(
+	NAME snappy
+	GITHUB_REPOSITORY google/snappy
+	GIT_TAG 1.3.1
+	GIT_SUBMODULES ""
+	OPTIONS
+		"SNAPPY_BUILD_TESTS OFF"
+		"SNAPPY_BUILD_BENCHMARKS OFF"
+		"SNAPPY_INSTALL OFF"
+)
+
+if(TARGET Snappy::snappy AND NOT TARGET snappy)
+	add_library(snappy ALIAS Snappy::snappy)
+elseif(TARGET snappy)
+	# Snappy's CMakeLists.txt forces -fno-rtti / /GR-, which omits typeinfo for
+	# snappy::Source and snappy::Sink and breaks RTTI-enabled subclasses in DemoLib2.
+	if(MSVC)
+		target_compile_options(snappy PRIVATE /GR)
 	else()
-		find_path(SNAPPY_INCLUDE_DIR snappy.h REQUIRED)
-		find_library(SNAPPY_LIBRARY NAMES snappy REQUIRED)
-		add_library(snappy_system UNKNOWN IMPORTED)
-		set_target_properties(snappy_system PROPERTIES
-			IMPORTED_LOCATION "${SNAPPY_LIBRARY}"
-			INTERFACE_INCLUDE_DIRECTORIES "${SNAPPY_INCLUDE_DIR}"
-		)
-		set(DEMOLIB2_SNAPPY_TARGET snappy_system)
+		target_compile_options(snappy PRIVATE -frtti)
 	endif()
 endif()
 

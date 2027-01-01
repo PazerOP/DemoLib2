@@ -3,7 +3,7 @@ C++20 library for parsing, inspecting, and modifying Source Engine / Team Fortre
 
 ## Building
 
-DemoLib2 uses [CMake](https://cmake.org/) and depends on [snappy](https://github.com/google/snappy) to decode compressed string table updates. CMake automatically builds the `snappy/` submodule if initialized, or falls back to a system-installed `snappy` development package (e.g., `sudo apt-get install libsnappy-dev` on Ubuntu/Debian).
+DemoLib2 uses [CMake](https://cmake.org/) and automatically fetches [snappy](https://github.com/google/snappy) via [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) (no submodules or system packages required).
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release

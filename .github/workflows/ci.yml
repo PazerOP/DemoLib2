@@ -26,14 +26,12 @@ jobs:
             build_type: Release
             cc: gcc
             cxx: g++
-            submodules: false
           - name: Linux Clang (Release)
             os: ubuntu-latest
             generator: Ninja
             build_type: Release
             cc: clang
             cxx: clang++
-            submodules: false
           - name: Linux GCC (Debug + ASan/UBSan)
             os: ubuntu-latest
             generator: Ninja
@@ -42,31 +40,26 @@ jobs:
             cxx: g++
             cxx_flags: -fsanitize=address,undefined -fno-omit-frame-pointer
             linker_flags: -fsanitize=address,undefined
-            submodules: false
           - name: macOS AppleClang (Release)
             os: macos-latest
             generator: Ninja
             build_type: Release
-            submodules: false
           - name: Windows MSVC (Release)
             os: windows-latest
             build_type: Release
-            submodules: true
 
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: ${{ matrix.submodules }}
 
-      - name: Install dependencies (Linux)
+      - name: Install build tools (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libsnappy-dev ninja-build clang
+          sudo apt-get install -y ninja-build clang
 
-      - name: Install dependencies (macOS)
+      - name: Install build tools (macOS)
         if: runner.os == 'macOS'
-        run: brew install snappy ninja
+        run: brew install ninja
 
       - name: Configure
         shell: bash
@@ -79,17 +72,11 @@ jobs:
           if [ -n "${{ matrix.generator }}" ]; then
             args+=(-G "${{ matrix.generator }}")
           fi
-          if [ "${{ runner.os }}" = "macOS" ]; then
-            args+=(-DCMAKE_PREFIX_PATH="$(brew --prefix)")
-          fi
           if [ -n "${{ matrix.cxx_flags }}" ]; then
             args+=(-DCMAKE_CXX_FLAGS="${{ matrix.cxx_flags }}")
           fi
           if [ -n "${{ matrix.linker_flags }}" ]; then
             args+=(-DCMAKE_EXE_LINKER_FLAGS="${{ matrix.linker_flags }}")
-          fi
-          if [ "${{ matrix.submodules }}" = "true" ]; then
-            args+=(-DCMAKE_POLICY_VERSION_MINIMUM=3.5)
           fi
           cmake "${args[@]}"
 

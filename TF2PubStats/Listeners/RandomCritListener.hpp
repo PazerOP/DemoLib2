@@ -9,6 +9,7 @@
 #include "data/TFWeapon.hpp"
 #include "net/worldstate/WorldState.hpp"
 
+#include <forward_list>
 #include <map>
 #include <queue>
 #include <vector>

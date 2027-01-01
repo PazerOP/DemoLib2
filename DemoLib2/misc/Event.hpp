@@ -1,5 +1,7 @@
 #pragma once
 
+#include "misc/Util.hpp"
+
 #include <cassert>
 #include <functional>
 #include <vector>

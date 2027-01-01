@@ -6,11 +6,14 @@
 #include "net/entities/Entity.hpp"
 #include "net/worldstate/WorldState.hpp"
 
-SendProp::SendProp(IBaseEntity* entity, const std::shared_ptr<const SendPropDefinition>& definition) : m_Entity(entity), m_Definition(definition)
+#include <algorithm>
+#include <cstring>
+
+SendProp::SendProp(IBaseEntity* entity, const std::shared_ptr<const SendPropDefinition>& definition) : m_Definition(definition), m_Entity(entity)
 {
 	m_LastChangedTick = 0;
 
-	memset(&m_Data, 0, sizeof(m_Data));
+	std::memset(&m_Data, 0, sizeof(m_Data));
 }
 
 SendProp::~SendProp()
@@ -52,7 +55,7 @@ void SendProp::Clear()
 			{
 				assert(m_Definition->GetArrayProperty()->GetType() != SendPropType::Array);
 				for (size_t i = 0; i < arrayElems; i++)
-					memset(&m_Data, 0, sizeof(m_Data));	// Just zero out the memory
+					m_Data.m_Array[i] = SendPropData{};
 			}
 		}
 		else if (m_Definition->GetType() == SendPropType::String && m_Data.m_String)
@@ -75,7 +78,10 @@ void SendProp::SetData(const std::string_view& data)
 	if (!m_Data.m_String)
 		m_Data.m_String = new char[MAX_DT_STRING_LENGTH];
 
-	strncpy_s(m_Data.m_String, MAX_DT_STRING_LENGTH, data.data(), data.size());
+	const size_t copyLen = std::min<size_t>(data.size(), MAX_DT_STRING_LENGTH - 1);
+	if (copyLen > 0)
+		std::memcpy(m_Data.m_String, data.data(), copyLen);
+	m_Data.m_String[copyLen] = '\0';
 }
 
 std::shared_ptr<Entity> SendProp::GetEHandleAsEntity() const

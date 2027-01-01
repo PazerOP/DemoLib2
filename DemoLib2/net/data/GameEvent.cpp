@@ -71,13 +71,13 @@ std::string GameEvent::GetString(const std::string_view& keyName, const std::str
 	if (auto value = std::get_if<int>(&found->second))
 	{
 		char buf[64];
-		sprintf_s(buf, "%i", *value);
+		std::snprintf(buf, sizeof(buf), "%i", *value);
 		return buf;
 	}
 	if (auto value = std::get_if<float>(&found->second))
 	{
 		char buf[128];
-		sprintf_s(buf, "%f", *value);
+		std::snprintf(buf, sizeof(buf), "%f", *value);
 		return buf;
 	}
 	if (auto value = std::get_if<std::string>(&found->second))

@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+
+concurrency:
+  group: gha_${{ github.repository }}_${{ github.workflow }}_${{ github.ref != 'refs/heads/master' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux GCC (Release)
+            os: ubuntu-latest
+            generator: Ninja
+            build_type: Release
+            cc: gcc
+            cxx: g++
+          - name: Linux Clang (Release)
+            os: ubuntu-latest
+            generator: Ninja
+            build_type: Release
+            cc: clang
+            cxx: clang++
+          - name: Linux GCC (Debug + ASan/UBSan)
+            os: ubuntu-latest
+            generator: Ninja
+            build_type: Debug
+            cc: gcc
+            cxx: g++
+            cxx_flags: -fsanitize=address,undefined -fno-omit-frame-pointer
+            linker_flags: -fsanitize=address,undefined
+          - name: macOS AppleClang (Release)
+            os: macos-latest
+            generator: Ninja
+            build_type: Release
+          - name: Windows MSVC (Release)
+            os: windows-latest
+            build_type: Release
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang
+
+      - name: Install build tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Configure
+        shell: bash
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          set -euo pipefail
+          args=(-B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }})
+          if [ -n "${{ matrix.generator }}" ]; then
+            args+=(-G "${{ matrix.generator }}")
+          fi
+          if [ -n "${{ matrix.cxx_flags }}" ]; then
+            args+=(-DCMAKE_CXX_FLAGS="${{ matrix.cxx_flags }}")
+          fi
+          if [ -n "${{ matrix.linker_flags }}" ]; then
+            args+=(-DCMAKE_EXE_LINKER_FLAGS="${{ matrix.linker_flags }}")
+          fi
+          cmake "${args[@]}"
+
+      - name: Build
+        shell: bash
+        run: cmake --build build --config ${{ matrix.build_type }} --parallel
+
+      - name: Test
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f build/CTestTestfile.cmake ]; then
+            ctest --test-dir build -C ${{ matrix.build_type }} --output-on-failure -V
+          fi

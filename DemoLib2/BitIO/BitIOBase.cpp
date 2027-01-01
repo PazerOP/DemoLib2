@@ -13,7 +13,7 @@ BitIOBase::BitIOBase(const std::shared_ptr<const std::byte[]>& baseHandle)
 	m_SharedData = std::make_shared<SharedData>();
 	if (baseHandle)
 	{
-		m_SharedData->m_MemoryHandle = std::static_pointer_cast<const std::byte>(baseHandle);
+		m_SharedData->m_MemoryHandle = std::shared_ptr<const std::byte>(baseHandle, baseHandle.get());
 		m_SharedData->m_Base = m_SharedData->m_MemoryHandle.get();
 	}
 }

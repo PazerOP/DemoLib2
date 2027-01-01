@@ -19,7 +19,9 @@
 #include <memory>
 #include <iostream>
 
+#ifdef _MSC_VER
 #pragma warning(disable : 4505)
+#endif
 
 static void DumpStaticBaselines(const WorldState& world)
 {
@@ -34,7 +36,7 @@ static void DumpStaticBaselines(const WorldState& world)
 		assert(reader.Length().Bits() == 0);
 
 		char filename[128];
-		sprintf_s(filename, "staticbaselines/%s", entry.GetString().c_str());
+		std::snprintf(filename, sizeof(filename), "staticbaselines/%s", entry.GetString().c_str());
 		std::ofstream outFile(filename);
 
 		std::byte buffer[4096];
@@ -69,7 +71,7 @@ static bool AddMissingStaticBaselines(const WorldState& world, DemoStringTablesC
 		writer.SeekBits(0, Seek::Start);
 
 		char buf[64];
-		sprintf_s(buf, "%i", serverClassIndex);
+		std::snprintf(buf, sizeof(buf), "%u", static_cast<unsigned int>(serverClassIndex));
 		baselineTable.emplace_back(buf, std::move(writer));
 
 		cc::out << cc::fg::green << "Added missing static baseline " << serverClassIndex << " at position " << baselineTable.size() - 1 << cc::endl;
@@ -89,7 +91,7 @@ static int ParseDemo(const std::string_view& inFile, const std::string_view& out
 	// Read whole file into ram
 	{
 		cc::out << cc::fg::cyan << cc::bold << "Loading " << inFile << "..." << cc::reset << std::endl;
-		std::ifstream testDemo(inFile, std::ios::binary);
+		std::ifstream testDemo(std::string(inFile), std::ios::binary);
 		if (!testDemo.good())
 		{
 			cc::out << cc::fg::red << cc::bold << "Unable to open input file " << inFile << " for read." << cc::reset << std::endl;
@@ -147,7 +149,7 @@ static int ParseDemo(const std::string_view& inFile, const std::string_view& out
 		{
 			cc::out << "Writing output demo (" << outFile << ')' << cc::endl;
 			{
-				std::ofstream outDemo(outFile, std::ios::binary);
+				std::ofstream outDemo(std::string(outFile), std::ios::binary);
 				writer.Seek(BitPosition::Zero(), Seek::Start);
 
 				outDemo.write(reinterpret_cast<const char*>(writer.GetPtr()), writer.Length().Bytes());

@@ -260,3 +260,5 @@ paket-files/
 __pycache__/
 *.pyc
 /DemoLib2_Test/testdata
+build/
+build-*/

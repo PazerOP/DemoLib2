@@ -1,13 +1,16 @@
 #pragma once
 
+#include "misc/Util.hpp"
 #include "misc/VectorXY.hpp"
 
+#include <cmath>
 #include <ostream>
 
 class Vector final
 {
 public:
 	Vector() = default;
+	constexpr Vector(const Vector&) noexcept = default;
 	__forceinline constexpr explicit Vector(float _all) : Vector(_all, _all, _all) {}  // Broadcast
 	__forceinline constexpr Vector(float _x, float _y, float _z) : x(_x), y(_y), z(_z) {}
 	__forceinline constexpr Vector(const VectorXY& vec) : x(vec.x), y(vec.y), z(0) {}

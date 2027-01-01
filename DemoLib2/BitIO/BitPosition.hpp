@@ -13,7 +13,8 @@ class BitPosition
 public:
 	__forceinline constexpr BitPosition() noexcept : m_BytePos(0), m_BitPos(0) { }
 	constexpr BitPosition(size_t bytes, uint_fast8_t bits) noexcept;
-	constexpr BitPosition(const BitPosition& other) noexcept : m_BytePos(other.m_BytePos), m_BitPos(other.m_BitPos) { }
+	constexpr BitPosition(const BitPosition& other) noexcept = default;
+	constexpr BitPosition& operator=(const BitPosition& other) noexcept = default;
 
 	constexpr bool operator==(const BitPosition& other) const;
 	constexpr bool operator!=(const BitPosition& other) const;

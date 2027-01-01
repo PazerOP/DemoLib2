@@ -8,10 +8,10 @@
 #include <optional>
 
 #define BITIO_READ(reader, param) \
-  reader.Read(_M_xstr(param), param)
+  reader.Read(DEMOLIB2_XSTR(param), param)
 
 #define BITIO_READ_BITS(reader, param, bits)  \
-  reader.Read(_M_xstr(param), param, bits)
+  reader.Read(DEMOLIB2_XSTR(param), param, bits)
 
 template<typename T> inline constexpr bool is_simple_type_v =
 !std::is_const_v<T> && !std::is_class_v<T> && !std::is_array_v<T>;
@@ -100,24 +100,36 @@ template<class T, typename> __forceinline void BitIOReader::Peek(T& out, const B
 
 	const auto offsetPos = GetPosition() + offset;
 	if ((offsetPos + BitPosition::FromBits(bits)) > EndPosition())
-		throw std::out_of_range(__FUNCSIG__ ": Attempted to peek beyond the end");
+		throw std::out_of_range(std::string(__FUNCSIG__) + ": Attempted to peek beyond the end");
 
 	if constexpr (sizeof(T) <= 1)
-		*reinterpret_cast<uint8_t*>(&out) = ReadUInt8(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
+	{
+		const uint8_t raw = ReadUInt8(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
+		std::memcpy(&out, &raw, sizeof(T));
+	}
 	else if constexpr (sizeof(T) <= 2)
-		*reinterpret_cast<uint16_t*>(&out) = ReadUInt16(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
+	{
+		const uint16_t raw = ReadUInt16(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
+		std::memcpy(&out, &raw, sizeof(T));
+	}
 	else if constexpr (sizeof(T) <= 4)
-		*reinterpret_cast<uint32_t*>(&out) = ReadUInt32(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
+	{
+		const uint32_t raw = ReadUInt32(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
+		std::memcpy(&out, &raw, sizeof(T));
+	}
 	else    // <= 8 bytes
-		*reinterpret_cast<uint64_t*>(&out) = ReadUInt64(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
+	{
+		const uint64_t raw = ReadUInt64(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
+		std::memcpy(&out, &raw, sizeof(T));
+	}
 }
 template<class T> __forceinline void BitIOReader::Peek(std::optional<T>& out, uint_fast8_t bits) const
 {
-	out.emplace(Peek<T>(bits));
+	out.emplace(PeekInline<T>(bits));
 }
 template<class T> __forceinline void BitIOReader::Peek(std::optional<T>& out, const BitPosition& offset, uint_fast8_t bits) const
 {
-	out.emplace(Peek<T>(bits, offset));
+	out.emplace(PeekInline<T>(offset, bits));
 }
 
 template<class T, typename> __forceinline void BitIOReader::Read(T& out, uint_fast8_t bits)
@@ -128,16 +140,28 @@ template<class T, typename> __forceinline void BitIOReader::Read(T& out, uint_fa
 	static_assert(sizeof(T) <= 8, "Not implemented");
 
 	if ((GetPosition() + BitPosition::FromBits(bits)) > EndPosition())
-		throw std::out_of_range(__FUNCSIG__ ": Attempted to read beyond the end");
+		throw std::out_of_range(std::string(__FUNCSIG__) + ": Attempted to read beyond the end");
 
 	if constexpr (sizeof(T) <= 1)
-		*reinterpret_cast<uint8_t*>(&out) = ReadUInt8(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
+	{
+		const uint8_t raw = ReadUInt8(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
+		std::memcpy(&out, &raw, sizeof(T));
+	}
 	else if constexpr (sizeof(T) <= 2)
-		*reinterpret_cast<uint16_t*>(&out) = ReadUInt16(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
+	{
+		const uint16_t raw = ReadUInt16(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
+		std::memcpy(&out, &raw, sizeof(T));
+	}
 	else if constexpr (sizeof(T) <= 4)
-		*reinterpret_cast<uint32_t*>(&out) = ReadUInt32(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
+	{
+		const uint32_t raw = ReadUInt32(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
+		std::memcpy(&out, &raw, sizeof(T));
+	}
 	else    // <= 8 bytes
-		*reinterpret_cast<uint64_t*>(&out) = ReadUInt64(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
+	{
+		const uint64_t raw = ReadUInt64(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
+		std::memcpy(&out, &raw, sizeof(T));
+	}
 
 	m_Position += BitPosition::FromBits(bits);
 }
@@ -229,8 +253,9 @@ inline std::string BitIOReader::ReadString(const char* debugName, size_t maxChar
 }
 __forceinline void BitIOReader::Read(const char* debugName, bool& out, uint_fast8_t bits)
 {
-	static_assert(sizeof(uint8_t) == sizeof(bool));
-	return Read<uint8_t>(debugName, *(uint8_t*)&out, bits);
+	uint8_t val = 0;
+	Read<uint8_t>(debugName, val, bits);
+	out = !!val;
 }
 
 __forceinline void BitIOReader::Peek(bool& out, uint_fast8_t bits) const

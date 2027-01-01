@@ -1,11 +1,16 @@
 # DemoLib2
-C++ Re-implementation of the complete demo and network parsing codeset for Team Fortress 2.
-
-This codebase needs ~~some love~~ significant work, but it should at least provide something to get you going if you're interested in building something that needs to parse demo files for Team Fortress 2.
+C++20 library for parsing, inspecting, and modifying Source Engine / Team Fortress 2 `.dem` files.
 
 ## Building
-This project uses the [snappy](https://github.com/google/snappy) library to decode parts of the network stream. Compiling snappy requires [CMake](https://cmake.org/download/).
 
-Assuming you're on Windows, make sure to run `build_snappy.bat` to set up snappy. Then you should be able to open up DemoLib2.sln and hack away.
+DemoLib2 uses [CMake](https://cmake.org/) and automatically fetches [snappy](https://github.com/google/snappy) via [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) (no submodules or system packages required).
 
-The TF2PubStats and DemoLib2_Test projects are bascially examples, but they're not documented. Sorry.
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+```
+
+On Windows with Visual Studio, you can either open the repository directly via CMake support or generate a solution with `cmake -B build`.
+
+## Examples
+`DemoLib2_Test` (all platforms) and `TF2PubStats` (Windows) are included as example targets and can be toggled with `-DDEMOLIB2_BUILD_EXAMPLES=OFF`.

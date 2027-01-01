@@ -6,6 +6,7 @@
 #include "net/worldstate/WorldState.hpp"
 
 #include <cassert>
+#include <cstring>
 
 void NetServerInfoMessage::ReadElementInternal(BitIOReader& reader)
 {
@@ -16,8 +17,15 @@ void NetServerInfoMessage::ReadElementInternal(BitIOReader& reader)
   reader.Read("NetServerInfoMessage::m_ClientCRC", m_Info.m_ClientCRC);
   reader.Read("NetServerInfoMessage::m_MaxClasses", m_Info.m_MaxClasses);
 
-  // Unknown
-  reader.ReadArray(m_Info.m_MapMD5, std::size(m_Info.m_MapMD5));
+  if (m_Info.m_Protocol >= 18)
+  {
+    reader.ReadArray(m_Info.m_MapMD5, std::size(m_Info.m_MapMD5));
+  }
+  else
+  {
+    std::memset(m_Info.m_MapMD5, 0, sizeof(m_Info.m_MapMD5));
+    reader.ReadArray(m_Info.m_MapMD5, 4);
+  }
 
   reader.Read("NetServerInfoMessage::m_PlayerSlot", m_Info.m_PlayerSlot);
   reader.Read<uint8_t>("NetServerInfoMessage::m_MaxClients", m_Info.m_MaxClients);
@@ -36,9 +44,15 @@ void NetServerInfoMessage::ReadElementInternal(BitIOReader& reader)
       m_Info.m_OS = OperatingSystem::Windows;
       break;
 
+    case 'm':
+    case 'M':
+    case 'o':
+    case 'O':
+      m_Info.m_OS = OperatingSystem::MacOS;
+      break;
+
     default:
       m_Info.m_OS = OperatingSystem::Unknown;
-      assert(!"Unknown operating system!");
       break;
   }
 
@@ -47,8 +61,11 @@ void NetServerInfoMessage::ReadElementInternal(BitIOReader& reader)
   m_Info.m_SkyName = reader.ReadString("NetServerInfoMessage::m_SkyName");
   m_Info.m_Hostname = reader.ReadString("NetServerInfoMessage::m_Hostname");
 
-  // Unknown
-  reader.Read("NetServerInfoMessage::_unknown", m_Info._unknown);
+  // IsReplay flag (present in protocol >= 21, e.g., TF2 protocol 24)
+  if (m_Info.m_Protocol >= 21)
+    reader.Read("NetServerInfoMessage::_unknown", m_Info._unknown);
+  else
+    m_Info._unknown = false;
 }
 void NetServerInfoMessage::WriteElementInternal(BitIOWriter& writer) const
 {
@@ -59,8 +76,10 @@ void NetServerInfoMessage::WriteElementInternal(BitIOWriter& writer) const
   writer.Write(m_Info.m_ClientCRC);
   writer.Write(m_Info.m_MaxClasses);
 
-  // Unknown
-  writer.WriteChars((char*)m_Info.m_MapMD5, std::size(m_Info.m_MapMD5));
+  if (m_Info.m_Protocol >= 18)
+    writer.WriteChars(reinterpret_cast<const char*>(m_Info.m_MapMD5), std::size(m_Info.m_MapMD5));
+  else
+    writer.WriteChars(reinterpret_cast<const char*>(m_Info.m_MapMD5), 4);
 
   writer.Write(m_Info.m_PlayerSlot);
   writer.Write(m_Info.m_MaxClients);
@@ -70,6 +89,8 @@ void NetServerInfoMessage::WriteElementInternal(BitIOWriter& writer) const
     writer.Write('l');
   else if (m_Info.m_OS == OperatingSystem::Windows)
     writer.Write('w');
+  else if (m_Info.m_OS == OperatingSystem::MacOS)
+    writer.Write('m');
   else
     writer.Write('?');  // Unknown operating system
 
@@ -78,7 +99,8 @@ void NetServerInfoMessage::WriteElementInternal(BitIOWriter& writer) const
   writer.Write(m_Info.m_SkyName);
   writer.Write(m_Info.m_Hostname);
 
-  writer.Write(m_Info._unknown);
+  if (m_Info.m_Protocol >= 21)
+    writer.Write(m_Info._unknown);
 }
 
 void NetServerInfoMessage::GetDescription(std::ostream& description) const

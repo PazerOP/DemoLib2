@@ -320,7 +320,6 @@ bool SendPropDefinition::DecodeArray(BitIOReader& reader, SendPropData*& data) c
 	if (!data)
 	{
 		data = new SendPropData[m_ArrayElements];
-		memset(data, 0, sizeof(*data) * m_ArrayElements);
 		changed = true;
 	}
 

@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(DEMOLIB2_BUILD_CLI "Build unified dl2 CLI executable in cli/" ON)
 option(DEMOLIB2_BUILD_TESTS "Build DemoLib2 automated test suite" ON)
 option(DEMOLIB2_BUILD_EXAMPLES "Build DemoLib2_Test and TF2PubStats (Windows) example executables" ON)
 
@@ -44,6 +45,10 @@ target_include_directories(mh_stuff_headers INTERFACE "${mh-stuff_SOURCE_DIR}/cp
 
 add_subdirectory(CommonConsole)
 add_subdirectory(DemoLib2)
+
+if(DEMOLIB2_BUILD_CLI)
+	add_subdirectory(cli)
+endif()
 
 if(DEMOLIB2_BUILD_EXAMPLES)
 	add_subdirectory(DemoLib2_Test)

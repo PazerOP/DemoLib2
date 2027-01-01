@@ -10,6 +10,9 @@ public:
   void ApplyWorldState(WorldState& world) const override;
   NetMessageType GetType() const override { return NetMessageType::SVC_SERVERINFO; }
 
+  ServerInfo& GetInfo() { return m_Info; }
+  const ServerInfo& GetInfo() const { return m_Info; }
+
 protected:
   void ReadElementInternal(BitIOReader& reader) override;
   void WriteElementInternal(BitIOWriter& writer) const override;

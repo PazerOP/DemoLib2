@@ -18,7 +18,7 @@ void TimestampedDemoCommand::WriteElementInternal(BitIOWriter& writer) const
 
 void TimestampedDemoCommand::ApplyWorldState(WorldState& world) const
 {
-	const auto delta = int(m_Tick) - int(world.m_DemoTick);
+	const auto delta = m_Tick - world.m_DemoTick;
 	world.m_DemoTick = m_Tick;
 	world.m_Events.DemoTickChanged(delta);
 }

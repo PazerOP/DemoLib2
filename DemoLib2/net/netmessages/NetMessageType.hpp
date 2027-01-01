@@ -37,6 +37,8 @@ enum class NetMessageType : uint_fast8_t
 	SVC_MENU = 29,
 	SVC_GAMEEVENTLIST = 30,
 	SVC_GETCVARVALUE = 31,
+	SVC_CMDKEYVALUES = 32,
+	SVC_SETPAUSETIMED = 33,
 };
 
 const char* EnumToString(NetMessageType msg);

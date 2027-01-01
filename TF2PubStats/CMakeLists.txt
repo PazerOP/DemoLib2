@@ -1,34 +1,18 @@
-add_executable(TF2PubStats
-	CmdArgs.cpp
-	ExtendedCmdArgs.hpp
-	MemoryManager.cpp
-	MemoryManager.hpp
-	TF2PubStats.cpp
-	TF2PubStats.hpp
-	data/DamageBits.hpp
-	data/HeatmapFile.hpp
-	data/RoundState.hpp
-	data/TFClassType.hpp
-	data/TFCond.cpp
-	data/TFCond.hpp
-	data/TFCustomKill.hpp
-	data/TFDetailWeapon.cpp
-	data/TFDetailWeapon.hpp
-	data/TFTeam.hpp
-	data/TFWeapon.cpp
-	data/TFWeapon.hpp
-	Listeners/PlayerPositionListener.cpp
-	Listeners/PlayerPositionListener.hpp
-	Listeners/RandomCritListener.cpp
-	Listeners/RandomCritListener.hpp
-	Listeners/ScoreboardListener.cpp
-	Listeners/ScoreboardListener.hpp
+file(GLOB_RECURSE TF2PUBSTATS_SOURCES LIST_DIRECTORIES false CONFIGURE_DEPENDS
+	"${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/*.hpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/*.h"
 )
 
+add_executable(TF2PubStats ${TF2PUBSTATS_SOURCES})
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${TF2PUBSTATS_SOURCES})
+
 if(MSVC)
-	target_sources(TF2PubStats PRIVATE
-		MemoryManager.natvis
+	file(GLOB_RECURSE TF2PUBSTATS_NATVIS LIST_DIRECTORIES false CONFIGURE_DEPENDS
+		"${CMAKE_CURRENT_SOURCE_DIR}/*.natvis"
 	)
+	target_sources(TF2PubStats PRIVATE ${TF2PUBSTATS_NATVIS})
+	source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${TF2PUBSTATS_NATVIS})
 endif()
 
 target_include_directories(TF2PubStats PRIVATE

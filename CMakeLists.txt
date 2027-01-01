@@ -11,6 +11,9 @@ option(DEMOLIB2_BUILD_EXAMPLES "Build DemoLib2_Test and TF2PubStats (Windows) ex
 # Snappy dependency: prefer local submodule if initialized, else system snappy
 # ---------------------------------------------------------------------------
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/snappy/CMakeLists.txt")
+	if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+		set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+	endif()
 	set(SNAPPY_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 	set(SNAPPY_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
 	add_subdirectory(snappy)

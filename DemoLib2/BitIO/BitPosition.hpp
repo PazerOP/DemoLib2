@@ -5,146 +5,96 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <ostream>
 #include <stdexcept>
+#include <type_traits>
 
 class BitPosition
 {
 public:
-	__forceinline constexpr BitPosition() noexcept : m_BytePos(0), m_BitPos(0) { }
+	__forceinline constexpr BitPosition() noexcept : m_TotalBits(0) { }
 	constexpr BitPosition(size_t bytes, uint_fast8_t bits) noexcept;
 	constexpr BitPosition(const BitPosition& other) noexcept = default;
 	constexpr BitPosition& operator=(const BitPosition& other) noexcept = default;
 
-	constexpr bool operator==(const BitPosition& other) const;
-	constexpr bool operator!=(const BitPosition& other) const;
-	constexpr bool operator>(const BitPosition& other) const;
-	constexpr bool operator>=(const BitPosition& other) const;
-	constexpr bool operator<(const BitPosition& other) const;
-	constexpr bool operator<=(const BitPosition& other) const;
+	constexpr bool operator==(const BitPosition& other) const noexcept { return m_TotalBits == other.m_TotalBits; }
+	constexpr bool operator!=(const BitPosition& other) const noexcept { return m_TotalBits != other.m_TotalBits; }
+	constexpr bool operator>(const BitPosition& other) const noexcept { return m_TotalBits > other.m_TotalBits; }
+	constexpr bool operator>=(const BitPosition& other) const noexcept { return m_TotalBits >= other.m_TotalBits; }
+	constexpr bool operator<(const BitPosition& other) const noexcept { return m_TotalBits < other.m_TotalBits; }
+	constexpr bool operator<=(const BitPosition& other) const noexcept { return m_TotalBits <= other.m_TotalBits; }
 
-	BitPosition operator+(const BitPosition& other) const;
-	BitPosition& operator+=(const BitPosition& other);
-	BitPosition operator-(const BitPosition& other) const;
-	BitPosition& operator-=(const BitPosition& other);
-	template<class T> BitPosition operator*(T scalar) const;
-	template<class T> BitPosition& operator*=(T scalar);
+	__forceinline constexpr BitPosition operator+(const BitPosition& other) const noexcept
+	{
+		return FromBits(m_TotalBits + other.m_TotalBits);
+	}
+	__forceinline constexpr BitPosition& operator+=(const BitPosition& other) noexcept
+	{
+		m_TotalBits += other.m_TotalBits;
+		return *this;
+	}
+	__forceinline BitPosition operator-(const BitPosition& other) const
+	{
+		BitPosition retVal(*this);
+		retVal -= other;
+		return retVal;
+	}
+	__forceinline BitPosition& operator-=(const BitPosition& other)
+	{
+		if (other.m_TotalBits > m_TotalBits) [[unlikely]]
+			throw std::domain_error("Negative BitPositions are not supported");
 
-	//__forceinline constexpr operator bool() const { return m_BytePos != 0 || m_BitPos != 0; }
-	__forceinline constexpr bool operator!() const { return m_BytePos == 0 && m_BitPos == 0; }
+		m_TotalBits -= other.m_TotalBits;
+		return *this;
+	}
+	template<class T> __forceinline constexpr BitPosition operator*(T scalar) const noexcept
+	{
+		return FromBits(m_TotalBits * static_cast<uint64_t>(scalar));
+	}
+	template<class T> __forceinline constexpr BitPosition& operator*=(T scalar) noexcept
+	{
+		m_TotalBits *= static_cast<uint64_t>(scalar);
+		return *this;
+	}
 
-	static __forceinline constexpr BitPosition Zero() { return BitPosition(0, 0); };
+	__forceinline constexpr bool operator!() const noexcept { return m_TotalBits == 0; }
+
+	static __forceinline constexpr BitPosition Zero() noexcept { return BitPosition(); }
 
 	template<typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
-	static __forceinline constexpr BitPosition FromBits(T bits) { return BitPosition(bits / 8, bits % 8); }
+	static __forceinline constexpr BitPosition FromBits(T bits) noexcept
+	{
+		BitPosition p;
+		p.m_TotalBits = static_cast<uint64_t>(bits);
+		return p;
+	}
 
-	static __forceinline constexpr BitPosition FromBytes(size_t bytes) { return BitPosition(bytes, 0); }
+	static __forceinline constexpr BitPosition FromBytes(size_t bytes) noexcept
+	{
+		BitPosition p;
+		p.m_TotalBits = static_cast<uint64_t>(bytes) << 3;
+		return p;
+	}
 
-	uintmax_t TotalBits() const;
-	size_t TotalBytes() const;
-	__forceinline constexpr uint_fast8_t Bits() const { return m_BitPos; }
-	__forceinline constexpr size_t Bytes() const { return m_BytePos; }
+	__forceinline constexpr uintmax_t TotalBits() const noexcept { return m_TotalBits; }
+	__forceinline constexpr size_t TotalBytes() const noexcept { return static_cast<size_t>((m_TotalBits + 7) >> 3); }
+	__forceinline constexpr uint_fast8_t Bits() const noexcept { return static_cast<uint_fast8_t>(m_TotalBits & 7); }
+	__forceinline constexpr size_t Bytes() const noexcept { return static_cast<size_t>(m_TotalBits >> 3); }
 
-	__forceinline constexpr bool IsZero() const { return m_BytePos == 0 && m_BitPos == 0; }
-	__forceinline constexpr bool IsByteAligned() const { return m_BitPos == 0; }
+	__forceinline constexpr bool IsZero() const noexcept { return m_TotalBits == 0; }
+	__forceinline constexpr bool IsByteAligned() const noexcept { return (m_TotalBits & 7) == 0; }
 
 private:
 	BitPosition DebugSubtract(const BitPosition& other) const;
 
-	size_t m_BytePos;
-	uint_fast8_t m_BitPos;
+	uint64_t m_TotalBits;
 };
 
 __forceinline constexpr BitPosition::BitPosition(size_t bytes, uint_fast8_t bits) noexcept :
-	m_BytePos(bytes), m_BitPos(bits)
+	m_TotalBits((static_cast<uint64_t>(bytes) << 3) + bits)
 {
-	assert(bits <= 7);	// bits must be in the range [0, 7]
-}
-
-inline uintmax_t BitPosition::TotalBits() const
-{
-	if (m_BytePos & (size_t(0xE0) << ((sizeof(m_BytePos) - 1) * 8)))
-		return std::numeric_limits<uintmax_t>::max();	// We would have overflowed
-	else
-		return (uintmax_t)m_BytePos * 8 + m_BitPos;
-}
-__forceinline size_t BitPosition::TotalBytes() const
-{
-	return m_BytePos + (m_BitPos + 7) / 8;
-}
-
-__forceinline constexpr bool BitPosition::operator==(const BitPosition& other) const
-{
-	return (m_BytePos == other.m_BytePos && m_BitPos == other.m_BitPos);
-}
-__forceinline constexpr bool BitPosition::operator!=(const BitPosition& other) const
-{
-	return (m_BytePos != other.m_BytePos || m_BitPos != other.m_BitPos);
-}
-__forceinline constexpr bool BitPosition::operator>(const BitPosition& other) const
-{
-	return m_BytePos > other.m_BytePos || (m_BytePos == other.m_BytePos && m_BitPos > other.m_BitPos);
-}
-__forceinline constexpr bool BitPosition::operator>=(const BitPosition& other) const
-{
-	return m_BytePos > other.m_BytePos || (m_BytePos == other.m_BytePos && m_BitPos >= other.m_BitPos);
-}
-__forceinline constexpr bool BitPosition::operator<(const BitPosition& other) const
-{
-	return m_BytePos < other.m_BytePos || (m_BytePos == other.m_BytePos && m_BitPos < other.m_BitPos);
-}
-__forceinline constexpr bool BitPosition::operator<=(const BitPosition& other) const
-{
-	return m_BytePos < other.m_BytePos || (m_BytePos == other.m_BytePos && m_BitPos <= other.m_BitPos);
-}
-
-__forceinline BitPosition BitPosition::operator+(const BitPosition& other) const
-{
-	BitPosition retVal(*this);
-	retVal += other;
-	return retVal;
-}
-__forceinline BitPosition& BitPosition::operator+=(const BitPosition& other)
-{
-	m_BytePos = m_BytePos + other.m_BytePos + (m_BitPos + other.m_BitPos) / 8;
-	m_BitPos = (m_BitPos + other.m_BitPos) % 8;
-
-	return *this;
-}
-__forceinline BitPosition BitPosition::operator-(const BitPosition& other) const
-{
-	BitPosition retVal(*this);
-	retVal -= other;
-	return retVal;
-}
-__forceinline BitPosition& BitPosition::operator-=(const BitPosition& other)
-{
-	if (other > *this)
-		throw std::domain_error("Negative BitPositions are not supported");
-
-	m_BytePos = m_BytePos - other.m_BytePos - 1 + ((m_BitPos + 8) - other.m_BitPos) / 8;
-	m_BitPos = ((m_BitPos + 8) - other.m_BitPos) % 8;
-
-	return *this;
-}
-
-template<class T>
-inline BitPosition BitPosition::operator*(T scalar) const
-{
-	BitPosition retVal(*this);
-	retVal *= scalar;
-	return retVal;
-}
-template<class T>
-inline BitPosition& BitPosition::operator*=(T scalar)
-{
-	m_BytePos *= scalar;
-
-	const auto scaledBits = m_BitPos * scalar;
-	m_BytePos += scaledBits / 8;
-	m_BitPos = scaledBits % 8;
-
-	return *this;
+	assert(bits <= 7); // bits must be in the range [0, 7]
 }
 
 inline std::ostream& operator<<(std::ostream& str, const BitPosition& bp)

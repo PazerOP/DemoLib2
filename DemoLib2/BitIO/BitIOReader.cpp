@@ -3,17 +3,23 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cstring>
 #include <iostream>
 
-BitIOReader::BitIOReader() : BitIOBase(nullptr) { }
+BitIOReader::BitIOReader() : BitIOBase(nullptr)
+{
+	ResetReader(0);
+}
 
 BitIOReader::BitIOReader(const std::shared_ptr<const std::byte[]>& base, const BitPosition& length) :
 	BitIOReader(base, BitPosition::Zero(), length) { }
 
-BitIOReader::BitIOReader(const std::shared_ptr<const std::byte[]>& base, const BitPosition& startPos, const BitPosition& endPos) : BitIOBase(base)
+BitIOReader::BitIOReader(const std::shared_ptr<const std::byte[]>& base, const BitPosition& startPos, const BitPosition& endPos) :
+	BitIOBase(base)
 {
-	m_StartPosition = m_Position = startPos;
+	m_StartPosition = startPos;
 	m_EndPosition = endPos;
+	ResetReader(static_cast<size_t>(startPos.TotalBits()));
 }
 
 const std::byte* BitIOReader::GetPtr() const
@@ -21,7 +27,7 @@ const std::byte* BitIOReader::GetPtr() const
 	if (!StartPosition().IsByteAligned() || !Length().IsByteAligned())
 		throw std::logic_error("BitIOReader must be byte-aligned to call GetPtr()");
 
-	return GetBase();
+	return GetBase() + StartPosition().Bytes();
 }
 
 size_t BitIOReader::ReadString(char* out, size_t maxChars, bool* reachedEnd)
@@ -29,32 +35,61 @@ size_t BitIOReader::ReadString(char* out, size_t maxChars, bool* reachedEnd)
 	if (maxChars < 2)
 		throw std::invalid_argument("maxChars must be at least 2 (leave room for null terminator)");
 
-	size_t charsRead = 0;
 	if (reachedEnd)
 		*reachedEnd = false;
 
-	for (size_t i = 0; i < (maxChars - 1); i++)
-	{
-		char current;
-		Read(current);
+	const size_t pos = m_Reader.position();
+	const size_t endBit = static_cast<size_t>(m_EndPosition.TotalBits());
+	const size_t maxLen = maxChars - 1;
 
-		*(out + charsRead) = current;
+	// Fast path when byte-aligned: scan directly with memchr and memcpy in one shot.
+	if ((pos & 7) == 0)
+	{
+		const size_t availBytes = (endBit - pos) >> 3;
+		const size_t scanLen = std::min<size_t>(maxLen, availBytes);
+		const char* src = reinterpret_cast<const char*>(GetBase() + (pos >> 3));
+		if (const void* nul = (scanLen > 0) ? std::memchr(src, '\0', scanLen) : nullptr)
+		{
+			const size_t charsRead = static_cast<size_t>(static_cast<const char*>(nul) - src);
+			if (charsRead > 0)
+				std::memcpy(out, src, charsRead);
+			out[charsRead] = '\0';
+			m_Reader.skip((charsRead + 1) * 8);
+			if (reachedEnd)
+				*reachedEnd = true;
+			return charsRead;
+		}
+
+		if (availBytes < maxLen)
+			throw std::out_of_range("BitIOReader::ReadString: Attempted to read beyond the end");
+
+		if (maxLen > 0)
+			std::memcpy(out, src, maxLen);
+		out[maxLen] = '\0';
+		m_Reader.skip(maxLen * 8);
+		return maxLen;
+	}
+
+	size_t charsRead = 0;
+	for (size_t i = 0; i < maxLen; ++i)
+	{
+		if (8 > endBit - m_Reader.position()) [[unlikely]]
+			throw std::out_of_range("BitIOReader::ReadString: Attempted to read beyond the end");
+
+		const char current = static_cast<char>(m_Reader.read<8>());
+		out[charsRead] = current;
 
 		if (!current)
 		{
 			if (reachedEnd)
 				*reachedEnd = true;
-
 			break;
 		}
-		else
-			charsRead++;
+		++charsRead;
 	}
 
-	// Always null terminate
 	assert(charsRead < maxChars);
 	out[charsRead] = '\0';
-
 	return charsRead;
 }
 
@@ -63,14 +98,14 @@ std::string BitIOReader::ReadString(size_t maxChars)
 	std::string retVal;
 
 	bool reachedEnd = false;
-	do
+	while (!reachedEnd && maxChars > 0)
 	{
 		char buf[256];
-		const auto charsThisLoop = std::min(std::size(buf), maxChars);
-		ReadString(buf, charsThisLoop, &reachedEnd);
-		retVal += (const char*)&buf[0];
-		maxChars -= charsThisLoop;
-	} while (!reachedEnd && maxChars > 0);
+		const size_t maxReadable = std::min<size_t>(std::size(buf) - 1, maxChars);
+		const size_t charsRead = ReadString(buf, maxReadable + 1, &reachedEnd);
+		retVal.append(buf, charsRead);
+		maxChars -= std::min(maxChars, charsRead + (reachedEnd ? 1 : 0));
+	}
 
 	return retVal;
 }
@@ -87,14 +122,19 @@ int_fast32_t BitIOReader::PeekVarInt() const
 
 uint_fast32_t BitIOReader::PeekUVarInt() const
 {
+	const size_t endBit = static_cast<size_t>(m_EndPosition.TotalBits());
+	mh::bit_reader temp = m_Reader;
 	uint_fast32_t retVal = 0;
 
-	for (uint_fast8_t run = 0; run < 5; run++)
+	for (uint_fast8_t run = 0; run < 5; ++run)
 	{
-		uint_fast8_t oneByte = PeekInline<uint_fast8_t>(BitPosition::FromBits(run * 8), 8);
-		retVal |= ((oneByte & BitRange<uint_fast32_t>(0, 7)) << run * 7);
+		if (8 > endBit - temp.position()) [[unlikely]]
+			throw std::out_of_range("BitIOReader::PeekUVarInt: Attempted to peek beyond the end");
 
-		if (!(oneByte & (1 << 7)))
+		const uint8_t oneByte = temp.read<8>();
+		retVal |= (static_cast<uint_fast32_t>(oneByte & 0x7Fu) << (run * 7));
+
+		if (!(oneByte & 0x80u))
 			break;
 	}
 
@@ -103,18 +143,20 @@ uint_fast32_t BitIOReader::PeekUVarInt() const
 
 uint_fast32_t BitIOReader::ReadUVarInt()
 {
-	auto retVal = PeekUVarInt();
+	const size_t endBit = static_cast<size_t>(m_EndPosition.TotalBits());
+	uint_fast32_t retVal = 0;
 
-	if (retVal <= BitRange<uint_fast32_t>(0, 7))
-		Seek(BitPosition::FromBits(8));
-	else if (retVal <= BitRange<uint_fast32_t>(0, 14))
-		Seek(BitPosition::FromBits(16));
-	else if (retVal <= BitRange<uint_fast32_t>(0, 21))
-		Seek(BitPosition::FromBits(24));
-	else if (retVal <= BitRange<uint_fast32_t>(0, 28))
-		Seek(BitPosition::FromBits(32));
-	else
-		Seek(BitPosition::FromBits(40));
+	for (uint_fast8_t run = 0; run < 5; ++run)
+	{
+		if (8 > endBit - m_Reader.position()) [[unlikely]]
+			throw std::out_of_range("BitIOReader::ReadUVarInt: Attempted to read beyond the end");
+
+		const uint8_t oneByte = m_Reader.read<8>();
+		retVal |= (static_cast<uint_fast32_t>(oneByte & 0x7Fu) << (run * 7));
+
+		if (!(oneByte & 0x80u))
+			break;
+	}
 
 	return retVal;
 }
@@ -211,8 +253,9 @@ BitIOReader BitIOReader::Span(const BitPosition& startPos, const BitPosition& en
 		throw std::out_of_range("endPos must be in the range [startPos, EndPosition()]");
 
 	BitIOReader copy = *this;
-	copy.m_StartPosition = copy.m_Position = startPos;
+	copy.m_StartPosition = startPos;
 	copy.m_EndPosition = endPos;
+	copy.ResetReader(static_cast<size_t>(startPos.TotalBits()));
 	return copy;
 }
 

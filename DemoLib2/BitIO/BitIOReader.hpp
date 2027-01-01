@@ -18,7 +18,6 @@ template<typename T> inline constexpr bool is_simple_type_v =
 
 class BitIOReader : public BitIOBase
 {
-
 public:
 	BitIOReader();
 	BitIOReader(const std::shared_ptr<const std::byte[]>& base, const BitPosition& length);
@@ -55,7 +54,7 @@ public:
 
 	// Read helpers
 	template<class T> void Read(std::optional<T>& out, uint_fast8_t bits = sizeof(T) * 8);
-	__forceinline bool ReadBit() { return !!ReadInline<uint8_t>(1); }
+	__forceinline bool ReadBit();
 	bool ReadBit(const char* debugName);
 	void Read(bool& out, uint_fast8_t bits = 1);
 	size_t ReadString(char* out, size_t maxBytes, bool* reachedEnd = nullptr);
@@ -89,7 +88,7 @@ template<class T> __forceinline T BitIOReader::PeekInline(const BitPosition& off
 }
 template<class T, typename> __forceinline void BitIOReader::Peek(T& out, uint_fast8_t bits) const
 {
-	return Peek(out, BitPosition::FromBytes(0), bits);
+	Peek(out, BitPosition::Zero(), bits);
 }
 template<class T, typename> __forceinline void BitIOReader::Peek(T& out, const BitPosition& offset, uint_fast8_t bits) const
 {
@@ -98,30 +97,21 @@ template<class T, typename> __forceinline void BitIOReader::Peek(T& out, const B
 	static_assert(!std::is_same_v<T, bool>);
 	static_assert(sizeof(T) <= 8, "Not implemented");
 
-	const auto offsetPos = GetPosition() + offset;
-	if ((offsetPos + BitPosition::FromBits(bits)) > EndPosition())
+	const size_t offsetBit = m_Reader.position() + static_cast<size_t>(offset.TotalBits());
+	const size_t endBit = static_cast<size_t>(m_EndPosition.TotalBits());
+	if (offsetBit > endBit || bits > endBit - offsetBit) [[unlikely]]
 		throw std::out_of_range(std::string(__FUNCSIG__) + ": Attempted to peek beyond the end");
 
-	if constexpr (sizeof(T) <= 1)
+	if (bits == 0)
 	{
-		const uint8_t raw = ReadUInt8(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
-		std::memcpy(&out, &raw, sizeof(T));
+		out = T{};
+		return;
 	}
-	else if constexpr (sizeof(T) <= 2)
-	{
-		const uint16_t raw = ReadUInt16(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
-		std::memcpy(&out, &raw, sizeof(T));
-	}
-	else if constexpr (sizeof(T) <= 4)
-	{
-		const uint32_t raw = ReadUInt32(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
-		std::memcpy(&out, &raw, sizeof(T));
-	}
-	else    // <= 8 bytes
-	{
-		const uint64_t raw = ReadUInt64(&GetBase()[offsetPos.Bytes()], bits, offsetPos.Bits());
-		std::memcpy(&out, &raw, sizeof(T));
-	}
+
+	mh::bit_reader temp = m_Reader;
+	temp.seek(offsetBit);
+	const uint64_t raw = temp.read(static_cast<unsigned>(bits));
+	std::memcpy(&out, &raw, sizeof(T));
 }
 template<class T> __forceinline void BitIOReader::Peek(std::optional<T>& out, uint_fast8_t bits) const
 {
@@ -139,46 +129,94 @@ template<class T, typename> __forceinline void BitIOReader::Read(T& out, uint_fa
 	static_assert(!std::is_same_v<T, bool>);
 	static_assert(sizeof(T) <= 8, "Not implemented");
 
-	if ((GetPosition() + BitPosition::FromBits(bits)) > EndPosition())
+	if (bits == 0)
+	{
+		out = T{};
+		return;
+	}
+
+	const size_t pos = m_Reader.position();
+	const size_t endBit = static_cast<size_t>(m_EndPosition.TotalBits());
+	if (bits > endBit - pos) [[unlikely]]
 		throw std::out_of_range(std::string(__FUNCSIG__) + ": Attempted to read beyond the end");
 
-	if constexpr (sizeof(T) <= 1)
-	{
-		const uint8_t raw = ReadUInt8(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
-		std::memcpy(&out, &raw, sizeof(T));
-	}
-	else if constexpr (sizeof(T) <= 2)
-	{
-		const uint16_t raw = ReadUInt16(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
-		std::memcpy(&out, &raw, sizeof(T));
-	}
-	else if constexpr (sizeof(T) <= 4)
-	{
-		const uint32_t raw = ReadUInt32(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
-		std::memcpy(&out, &raw, sizeof(T));
-	}
-	else    // <= 8 bytes
-	{
-		const uint64_t raw = ReadUInt64(&GetBase()[GetPosition().Bytes()], bits, GetPosition().Bits());
-		std::memcpy(&out, &raw, sizeof(T));
-	}
+	const uint64_t raw = m_Reader.read(static_cast<unsigned>(bits));
+	std::memcpy(&out, &raw, sizeof(T));
+}
 
-	m_Position += BitPosition::FromBits(bits);
+__forceinline bool BitIOReader::ReadBit()
+{
+	const size_t pos = m_Reader.position();
+	if (pos >= static_cast<size_t>(m_EndPosition.TotalBits())) [[unlikely]]
+		throw std::out_of_range("BitIOReader::ReadBit: Attempted to read beyond the end");
+
+	return m_Reader.read_bit();
 }
 
 template<class T> inline T* BitIOReader::PeekArray(T* buffer, size_t count, uint_fast8_t bits) const
 {
-	for (size_t i = 0; i < count; i++)
-		Peek(buffer[i], BitPosition::FromBits(bits) * i, bits);
+	if (count == 0)
+		return buffer;
+	if (bits == 0)
+	{
+		for (size_t i = 0; i < count; ++i)
+			buffer[i] = T{};
+		return buffer;
+	}
 
+	const size_t pos = m_Reader.position();
+	const size_t endBit = static_cast<size_t>(m_EndPosition.TotalBits());
+	if (count > (endBit - pos) / bits) [[unlikely]]
+		throw std::out_of_range(std::string(__FUNCSIG__) + ": Attempted to peek beyond the end");
+
+	mh::bit_reader temp = m_Reader;
+	if constexpr (sizeof(T) == 1)
+	{
+		if (bits == 8)
+		{
+			temp.read_n<8>(buffer, count);
+			return buffer;
+		}
+	}
+
+	for (size_t i = 0; i < count; ++i)
+	{
+		const uint64_t raw = temp.read(static_cast<unsigned>(bits));
+		std::memcpy(&buffer[i], &raw, sizeof(T));
+	}
 	return buffer;
 }
 
 template<class T> inline T* BitIOReader::ReadArray(T* buffer, size_t count, uint_fast8_t bits)
 {
-	PeekArray(buffer, count, bits);
-	m_Position += BitPosition::FromBits(bits) * count;
+	if (count == 0)
+		return buffer;
+	if (bits == 0)
+	{
+		for (size_t i = 0; i < count; ++i)
+			buffer[i] = T{};
+		return buffer;
+	}
 
+	const size_t pos = m_Reader.position();
+	const size_t endBit = static_cast<size_t>(m_EndPosition.TotalBits());
+	if (count > (endBit - pos) / bits) [[unlikely]]
+		throw std::out_of_range(std::string(__FUNCSIG__) + ": Attempted to read beyond the end");
+
+	if constexpr (sizeof(T) == 1)
+	{
+		if (bits == 8)
+		{
+			m_Reader.read_n<8>(buffer, count);
+			return buffer;
+		}
+	}
+
+	for (size_t i = 0; i < count; ++i)
+	{
+		const uint64_t raw = m_Reader.read(static_cast<unsigned>(bits));
+		std::memcpy(&buffer[i], &raw, sizeof(T));
+	}
 	return buffer;
 }
 
@@ -266,5 +304,5 @@ __forceinline void BitIOReader::Peek(bool& out, uint_fast8_t bits) const
 __forceinline void BitIOReader::Read(bool& out, uint_fast8_t bits)
 {
 	static_assert(sizeof(bool) == sizeof(uint8_t));
-	out = !!ReadInline<uint_fast8_t>(bits);
+	out = (bits == 1) ? ReadBit() : !!ReadInline<uint_fast8_t>(bits);
 }

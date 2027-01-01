@@ -22,6 +22,7 @@ target_include_directories(DemoLib2 PUBLIC
 target_link_libraries(DemoLib2 PUBLIC
 	CommonConsole
 	snappy
+	mh_stuff_headers
 )
 
 if(MSVC)

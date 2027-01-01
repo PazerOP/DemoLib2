@@ -3,6 +3,8 @@
 #include "BitPosition.hpp"
 #include "misc/Vector.hpp"
 
+#include <mh/data/bit_stream.hpp>
+
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -23,39 +25,47 @@ enum class Seek : uint_fast8_t
 };
 static_assert(Seek::Start != Seek::Set && Seek::Start != Seek::Cur && Seek::Start != Seek::End);
 
-// Only stores information related to position. Doesn't store any data pointers.
+// Only stores information related to position and backing storage ownership.
 class BitIOBase : protected BitIOCore
 {
 public:
 	BitIOBase(const std::shared_ptr<const std::byte[]>& baseHandle);
 
-	const BitPosition& GetPosition() const { return m_Position; }
-	BitPosition GetLocalPosition() const { return m_Position - m_StartPosition; }
-	const BitPosition& StartPosition() const { return m_StartPosition; }
-	const BitPosition& EndPosition() const { return m_EndPosition; }
-	bool IsAtEnd() const { return GetPosition() == EndPosition(); }
+	__forceinline BitPosition GetPosition() const noexcept { return BitPosition::FromBits(m_Reader.position()); }
+	__forceinline BitPosition GetLocalPosition() const { return GetPosition() - m_StartPosition; }
+	__forceinline BitPosition StartPosition() const noexcept { return m_StartPosition; }
+	__forceinline BitPosition EndPosition() const noexcept { return m_EndPosition; }
+	__forceinline bool IsAtEnd() const noexcept { return m_Reader.position() == static_cast<size_t>(m_EndPosition.TotalBits()); }
+	__forceinline bool HasData() const noexcept { return m_SharedData && m_SharedData->m_Base != nullptr; }
 
-	BitPosition Length() const { return EndPosition() - StartPosition(); }
-	BitPosition Remaining() const { return EndPosition() - GetPosition(); }
+	__forceinline BitPosition Length() const { return m_EndPosition - m_StartPosition; }
+	__forceinline BitPosition Remaining() const { return m_EndPosition - GetPosition(); }
 
 	void Seek(const BitPosition& offset, ::Seek seekMode = ::Seek::Cur, bool backwards = false);
 	void SeekBits(intmax_t offset, ::Seek seekMode = Seek::Cur);
 	void SeekBytes(intmax_t offset, ::Seek seekMode = Seek::Cur);
 
 protected:
-	// Only subclasses are allowed to directly modify these
-	//BitPosition& GetPosition() { return m_Position; }
-	//BitPosition& EndPosition() { return const_cast<BitPosition&>(const_cast<const BitIOBase*>(this)->EndPosition()); }
+	friend class BitIOWriter;
 
-	const std::byte* GetBase() const { return m_SharedData->m_Base; }
+	const std::byte* GetBase() const noexcept { return m_SharedData ? m_SharedData->m_Base : nullptr; }
+
+	void ResetReader(size_t posBit) const noexcept
+	{
+		const std::byte* base = GetBase();
+		const size_t totalBytes = base ? m_EndPosition.TotalBytes() : 0;
+		m_Reader = mh::bit_reader(base, totalBytes);
+		if (posBit > 0)
+			m_Reader.seek(posBit);
+	}
 
 	static void ArrayDeleter(const std::byte* p) { delete[] p; }
 	static void PointerDeleter(const std::byte* p) { delete p; }
 	static void PointerFree(const std::byte* p) { free(const_cast<std::byte*>(p)); }
 
 	BitPosition m_StartPosition;
-	BitPosition m_Position;       // Current position
 	BitPosition m_EndPosition;
+	mutable mh::bit_reader m_Reader;
 
 	template<class T> struct pointer_free
 	{
@@ -71,7 +81,7 @@ protected:
 			m_AutoGrowCapacity = 0;
 		}
 
-		// Debatabely faster access. Code that updates m_MemoryHandle or m_AutoGrowHandle
+		// Debatably faster access. Code that updates m_MemoryHandle or m_AutoGrowHandle
 		// is expected to also update m_Base.
 		const std::byte* m_Base;
 
@@ -82,6 +92,5 @@ protected:
 	SharedData& GetSharedData() { return *m_SharedData; }
 	const SharedData& GetSharedData() const { return *m_SharedData; }
 
-private:
 	std::shared_ptr<SharedData> m_SharedData;
 };

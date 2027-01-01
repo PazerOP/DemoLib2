@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(DEMOLIB2_BUILD_TESTS "Build DemoLib2 automated test suite" ON)
 option(DEMOLIB2_BUILD_EXAMPLES "Build DemoLib2_Test and TF2PubStats (Windows) example executables" ON)
 
 include(cmake/get_cpm.cmake)
@@ -32,6 +33,15 @@ elseif(TARGET snappy)
 	endif()
 endif()
 
+CPMAddPackage(
+	NAME mh-stuff
+	GITHUB_REPOSITORY PazerOP/stuff
+	GIT_TAG e6ba5aabb079a5750740c51bf9518dfab55de52b
+	DOWNLOAD_ONLY YES
+)
+add_library(mh_stuff_headers INTERFACE)
+target_include_directories(mh_stuff_headers INTERFACE "${mh-stuff_SOURCE_DIR}/cpp/include")
+
 add_subdirectory(CommonConsole)
 add_subdirectory(DemoLib2)
 
@@ -40,4 +50,9 @@ if(DEMOLIB2_BUILD_EXAMPLES)
 	if(WIN32)
 		add_subdirectory(TF2PubStats)
 	endif()
+endif()
+
+if(DEMOLIB2_BUILD_TESTS)
+	enable_testing()
+	add_subdirectory(tests)
 endif()

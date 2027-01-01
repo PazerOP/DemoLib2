@@ -44,7 +44,11 @@ BitIOWriter& StringTableEntry::GetUserDataWriter()
 const BitIOReader& StringTableEntry::GetUserDataReader() const
 {
 	if (std::holds_alternative<BitIOWriter>(m_UserData))
-		return std::get<BitIOWriter>(m_UserData);
+	{
+		const auto& writer = std::get<BitIOWriter>(m_UserData);
+		writer.Flush();
+		return writer;
+	}
 	else
 		return std::get<BitIOReader>(m_UserData);
 }

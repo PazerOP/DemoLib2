@@ -16,67 +16,65 @@ void BitIOCore::WriteBits(std::byte* outBuffer, const std::byte* inData, const B
 	if (writeBitOffset >= 8)
 		throw std::invalid_argument("writeBitOffset must be in the range [0, 7]");
 
+	if (dataLength.IsZero())
+		return;
+
 	const auto wholeBytes = dataLength.Bytes();
 
 	if (writeBitOffset == 0)
 	{
 		// memcpy is likely to be more optimized than anything I could write
-		memcpy(outBuffer, inData, wholeBytes);
+		if (wholeBytes > 0)
+			std::memcpy(outBuffer, inData, wholeBytes);
 
 		// Write the remaining bits
 		if (dataLength.Bits())
 		{
-			const auto& read = *reinterpret_cast<const uint8_t*>(inData + wholeBytes);
-			auto& target = *reinterpret_cast<uint8_t*>(outBuffer + wholeBytes);
+			const uint8_t read = static_cast<uint8_t>(inData[wholeBytes]);
+			uint8_t target = static_cast<uint8_t>(outBuffer[wholeBytes]);
 
-			const auto mask = BitRange<uint8_t>(0, dataLength.Bits());
-			target &= ~mask;
-			target |= (read & mask);
+			const uint8_t mask = BitRange<uint8_t>(0, dataLength.Bits());
+			target = static_cast<uint8_t>((target & ~mask) | (read & mask));
+			outBuffer[wholeBytes] = static_cast<std::byte>(target);
 		}
 	}
 	else
 	{
-		BitPosition position = BitPosition::Zero();
-		const auto largeCopySize = BitPosition::FromBytes((wholeBytes / 7) * 7);
+		const uint8_t lowMask = static_cast<uint8_t>(0xFFu << writeBitOffset);
+		const uint8_t highMask = static_cast<uint8_t>(~lowMask);
+		const uint_fast8_t invShift = 8 - writeBitOffset;
 
-		// If we're working with large amounts of data, this loop will do most of the work.
-		while (position < largeCopySize)
+		for (size_t i = 0; i < wholeBytes; i++)
 		{
-			const auto& read = *reinterpret_cast<const uint64_t*>(inData + position.Bytes());
-			auto& target = *reinterpret_cast<uint64_t*>(outBuffer + position.Bytes());
+			const uint8_t src = static_cast<uint8_t>(inData[i]);
+			uint8_t dst0 = static_cast<uint8_t>(outBuffer[i]);
+			uint8_t dst1 = static_cast<uint8_t>(outBuffer[i + 1]);
 
-			constexpr auto mask = BitRange<uint64_t>(0, 7 * 8);
+			dst0 = static_cast<uint8_t>((dst0 & highMask) | ((src << writeBitOffset) & lowMask));
+			dst1 = static_cast<uint8_t>((dst1 & lowMask) | (src >> invShift));
 
-			target &= ~(mask << writeBitOffset);
-			target |= (read & mask) << writeBitOffset;
-
-			position += BitPosition::FromBytes(7);
+			outBuffer[i] = static_cast<std::byte>(dst0);
+			outBuffer[i + 1] = static_cast<std::byte>(dst1);
 		}
 
-		outBuffer += position.Bytes();
-
-		// Now handle the remaining 7 (6 bytes + 7 bits) or fewer bytes
-		const auto remaining = dataLength - position;
-		assert(remaining.TotalBytes() <= 7);
-		const uint_fast8_t remainingBits = remaining.TotalBits();
-		auto read = ReadUInt64(inData + position.Bytes(), remainingBits);
-		const auto initialRead = read;
-		const auto initialOutBuffer = outBuffer;
-
-		for (uint_fast8_t baseBit = 0; baseBit < remainingBits; baseBit += 8)
+		if (const uint_fast8_t remBits = dataLength.Bits(); remBits > 0)
 		{
-			const auto& mask = BitRange<uint_fast16_t>(0, std::min<uint_fast8_t>(8, remainingBits - baseBit));
+			const uint8_t src = static_cast<uint8_t>(inData[wholeBytes]) & BitRange<uint8_t>(0, remBits);
+			const uint_fast8_t firstBits = std::min<uint_fast8_t>(remBits, 8 - writeBitOffset);
+			const uint8_t firstMask = static_cast<uint8_t>(BitRange<uint8_t>(0, firstBits) << writeBitOffset);
 
-			auto& target = *reinterpret_cast<uint16_t*>(outBuffer);
+			uint8_t dst0 = static_cast<uint8_t>(outBuffer[wholeBytes]);
+			dst0 = static_cast<uint8_t>((dst0 & ~firstMask) | ((src << writeBitOffset) & firstMask));
+			outBuffer[wholeBytes] = static_cast<std::byte>(dst0);
 
-			target &= ~(mask << writeBitOffset);
-			target |= (read & mask) << writeBitOffset;
-
-			read >>= 8;
-			outBuffer++;
+			if (remBits > firstBits)
+			{
+				const uint_fast8_t secondBits = remBits - firstBits;
+				const uint8_t secondMask = BitRange<uint8_t>(0, secondBits);
+				uint8_t dst1 = static_cast<uint8_t>(outBuffer[wholeBytes + 1]);
+				dst1 = static_cast<uint8_t>((dst1 & ~secondMask) | ((src >> firstBits) & secondMask));
+				outBuffer[wholeBytes + 1] = static_cast<std::byte>(dst1);
+			}
 		}
-
-		const auto finalRead = ReadUInt64(initialOutBuffer, remainingBits, writeBitOffset);
-		assert(finalRead == initialRead);
 	}
 }

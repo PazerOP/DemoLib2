@@ -4,9 +4,9 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cinttypes>
 #include <cstring>
 #include <stdexcept>
-#include <cinttypes>
 
 BitIOBase::BitIOBase(const std::shared_ptr<const std::byte[]>& baseHandle)
 {
@@ -20,6 +20,8 @@ BitIOBase::BitIOBase(const std::shared_ptr<const std::byte[]>& baseHandle)
 
 void BitIOBase::Seek(const BitPosition& offset, ::Seek seekDir, bool backwards)
 {
+	BitPosition newPos = GetPosition();
+
 	switch (seekDir)
 	{
 		case Seek::Set:
@@ -30,40 +32,47 @@ void BitIOBase::Seek(const BitPosition& offset, ::Seek seekDir, bool backwards)
 			if (offset > EndPosition())
 				throw std::invalid_argument("Attempted to seek beyond the end");
 
-			m_Position = offset;
+			newPos = offset;
 			break;
 
 		case Seek::Cur:
 			if (backwards)
-				m_Position -= offset;
+			{
+				newPos = newPos - offset;
+				if (newPos < StartPosition())
+					throw std::invalid_argument("Attempted to seek beyond the start");
+			}
 			else
 			{
-				const auto newPosition = m_Position + offset;
-				if (newPosition > EndPosition())
+				newPos = newPos + offset;
+				if (newPos > EndPosition())
 					throw std::invalid_argument("Attempted to seek beyond the end");
-
-				m_Position = newPosition;
 			}
-
 			break;
 
 		case Seek::End:
 			if (backwards)
 				throw std::invalid_argument("backwards mode not valid for Seek::End");
 
-			m_Position = EndPosition() - offset;
+			newPos = EndPosition() - offset;
+			if (newPos < StartPosition())
+				throw std::invalid_argument("Attempted to seek beyond the start");
 			break;
 
 		case Seek::Start:
 			if (backwards)
 				throw std::invalid_argument("backwards mode not valid for Seek::Start");
 
-			m_Position = StartPosition() + offset;
+			newPos = StartPosition() + offset;
+			if (newPos > EndPosition())
+				throw std::invalid_argument("Attempted to seek beyond the end");
 			break;
 
 		default:
 			throw std::invalid_argument("seekDir was not Seek::Set, Seek::Cur, Seek::End, or Seek::Start.");
 	}
+
+	m_Reader.seek(static_cast<size_t>(newPos.TotalBits()));
 }
 
 void BitIOBase::SeekBits(intmax_t offset, ::Seek seekDir)

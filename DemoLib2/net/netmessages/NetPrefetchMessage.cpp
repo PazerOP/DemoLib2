@@ -8,7 +8,7 @@
 void NetPrefetchMessage::ReadElementInternal(BitIOReader& reader)
 {
 	m_Type = PrefetchType::Sound;
-	reader.Read<uint_fast16_t>("m_SoundIndex", m_SoundIndex, MAX_SOUND_INDEX_BITS);
+	reader.Read<uint_fast32_t>("m_SoundIndex", m_SoundIndex, MAX_SOUND_INDEX_BITS);
 }
 void NetPrefetchMessage::WriteElementInternal(BitIOWriter& writer) const
 {

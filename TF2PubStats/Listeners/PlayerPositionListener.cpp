@@ -5,6 +5,7 @@
 #include "net/entities/Entity.hpp"
 #include "net/worldstate/WorldState.hpp"
 
+#include <chrono>
 #include <fstream>
 #include <iomanip>
 #include <mutex>

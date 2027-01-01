@@ -1,7 +1,6 @@
 #include "BitIO/BitIOCore.hpp"
 #include "BitIO/BitIOReader.hpp"
 #include "BitIO/BitIOWriter.hpp"
-#include "interface/CmdArgs.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -11,12 +10,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-const BaseCmdArgs& GetBaseCmdArgs()
-{
-	static const BaseCmdArgs s_Args{};
-	return s_Args;
-}
 
 namespace
 {

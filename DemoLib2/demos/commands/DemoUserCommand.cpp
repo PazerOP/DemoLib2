@@ -3,6 +3,25 @@
 #include "BitIO/BitIOWriter.hpp"
 #include "misc/Exceptions.hpp"
 
+UserCmd DemoUserCommand::DecodeUserCmd() const
+{
+	if (m_Data.Length().IsZero())
+		return UserCmd{};
+
+	auto clone = m_Data;
+	clone.Seek(BitPosition::Zero(), Seek::Start);
+	return UserCmd::ReadDelta(clone);
+}
+
+void DemoUserCommand::EncodeUserCmd(const UserCmd& cmd)
+{
+	BitIOWriter tempWriter(true);
+	UserCmd::WriteDelta(tempWriter, cmd);
+	tempWriter.PadToByte();
+	tempWriter.Seek(BitPosition::Zero(), Seek::Start);
+	m_Data = static_cast<BitIOReader>(tempWriter);
+}
+
 void DemoUserCommand::ReadElementInternal(BitIOReader& reader)
 {
 	TimestampedDemoCommand::ReadElementInternal(reader);
@@ -28,12 +47,15 @@ void DemoUserCommand::WriteElementInternal(BitIOWriter& writer) const
 	writer.Write(m_OutgoingSequence);
 
 	assert(m_Data.Length().IsByteAligned());
-	assert(m_Data.Length().Bytes() < std::numeric_limits<uint32_t>::max());
-	writer.Write<uint32_t>((uint32_t)m_Data.Length().Bytes());
+	assert(m_Data.Length().Bytes() <= std::numeric_limits<uint32_t>::max());
+	writer.Write<uint32_t>(static_cast<uint32_t>(m_Data.Length().Bytes()));
 
-	auto clone = m_Data;
-	clone.Seek(BitPosition::Zero(), Seek::Start);
-	writer.Write(clone);
+	if (!m_Data.Length().IsZero())
+	{
+		auto clone = m_Data;
+		clone.Seek(BitPosition::Zero(), Seek::Start);
+		writer.Write(clone);
+	}
 }
 
 void DemoUserCommand::ApplyWorldState(WorldState& world) const

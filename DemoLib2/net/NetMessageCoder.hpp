@@ -14,8 +14,8 @@ class NetMessageCoder final
 public:
   static std::vector<std::shared_ptr<INetMessage>> Decode(BitIOReader& reader);
   static void Encode(BitIOWriter& writer, const std::vector<std::shared_ptr<INetMessage>>& messages);
+  static std::shared_ptr<INetMessage> CreateNetMessage(NetMessageType type);
 
 private:
   NetMessageCoder() = delete;
-  static std::shared_ptr<INetMessage> CreateNetMessage(NetMessageType type);
 };

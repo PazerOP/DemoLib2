@@ -15,11 +15,31 @@ void DemoDataTablesCommand::ReadElementInternal(BitIOReader& _fullReader)
 {
 	TimestampedDemoCommand::ReadElementInternal(_fullReader);
 
-	BitIOReader reader;
-	{
-		const auto bytes = _fullReader.ReadInline<uint32_t>("DemoDataTablesCommand length");
-		reader = _fullReader.TakeSpan(BitPosition::FromBytes(bytes));
-	}
+	const auto bytes = _fullReader.ReadInline<uint32_t>("DemoDataTablesCommand length");
+	m_RawData = _fullReader.TakeSpan(BitPosition::FromBytes(bytes));
+	m_SendTables.clear();
+	m_ServerClasses.clear();
+	m_Decoded = false;
+	m_Dirty = false;
+
+	if (GetBaseCmdArgs().m_PrintDemo)
+		EnsureDecoded();
+}
+
+void DemoDataTablesCommand::EnsureDecoded() const
+{
+	if (m_Decoded)
+		return;
+
+	m_Decoded = true;
+	m_SendTables.clear();
+	m_ServerClasses.clear();
+
+	if (m_RawData.Length().IsZero())
+		return;
+
+	BitIOReader reader = m_RawData;
+	reader.Seek(BitPosition::Zero(), Seek::Start);
 
 	while (reader.ReadBit("DemoDataTablesCommand: Another SendTable?"))
 	{
@@ -35,7 +55,7 @@ void DemoDataTablesCommand::ReadElementInternal(BitIOReader& _fullReader)
 			if (propDef->GetType() != SendPropType::Datatable)
 				continue;
 
-			const auto& foundTable = std::find_if(m_SendTables.begin(), m_SendTables.end(),
+			const auto foundTable = std::find_if(m_SendTables.begin(), m_SendTables.end(),
 				[&propDef](const auto& a) { return !strcmp(propDef->GetExcludeName().c_str(), a->GetName().c_str()); });
 
 			if (foundTable == m_SendTables.end())
@@ -69,13 +89,27 @@ void DemoDataTablesCommand::ReadElementInternal(BitIOReader& _fullReader)
 
 	if (reader.Remaining().Bytes() > 0)
 		throw std::runtime_error("malformed demo");
-	else if (reader.Remaining().Bits() > 0)
+	else if (reader.Remaining().Bits() > 0 && GetBaseCmdArgs().m_PrintDemo)
 		cc::out << cc::fg::magenta << "Finished " << GetType() << " command with " << +reader.Remaining().Bits() << " bits remaining" << cc::endl;
 }
 
 void DemoDataTablesCommand::WriteElementInternal(BitIOWriter& writer) const
 {
 	TimestampedDemoCommand::WriteElementInternal(writer);
+
+	if (!m_Dirty && m_RawData.HasData())
+	{
+		assert(m_RawData.Length().IsByteAligned());
+		assert(m_RawData.Length().Bytes() <= std::numeric_limits<uint32_t>::max());
+		writer.Write<uint32_t>(static_cast<uint32_t>(m_RawData.Length().Bytes()));
+		if (!m_RawData.Length().IsZero())
+		{
+			auto clone = m_RawData;
+			clone.Seek(BitPosition::Zero(), Seek::Start);
+			writer.Write(clone);
+		}
+		return;
+	}
 
 	BitIOWriter tempWriter(true);
 
@@ -97,19 +131,19 @@ void DemoDataTablesCommand::WriteElementInternal(BitIOWriter& writer) const
 	}
 
 	// Pad to bytes
-	if (tempWriter.Length().Bits())
-		tempWriter.Write<uint_fast8_t>(0, 8 - tempWriter.Length().Bits());
+	tempWriter.PadToByte();
 
 	tempWriter.Seek(BitPosition::Zero(), Seek::Start);
 	assert(tempWriter.Length().IsByteAligned());
 	assert(tempWriter.Length().TotalBytes() <= std::numeric_limits<uint32_t>::max());
-	writer.Write<uint32_t>((uint32_t)tempWriter.Length().TotalBytes());
+	writer.Write<uint32_t>(static_cast<uint32_t>(tempWriter.Length().TotalBytes()));
 	writer.Write(tempWriter);
 }
 
 void DemoDataTablesCommand::ApplyWorldState(WorldState& world) const
 {
 	TimestampedDemoCommand::ApplyWorldState(world);
+	EnsureDecoded();
 
 	// SendTables
 	{

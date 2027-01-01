@@ -2,12 +2,15 @@
 
 #include "demos/commands/IDemoCommand.hpp"
 
+#include <cstdint>
+
 class TimestampedDemoCommand : public IDemoCommand
 {
 public:
 	virtual ~TimestampedDemoCommand() = default;
 
-	uint_fast32_t GetTick() const { return m_Tick; }
+	int32_t GetTick() const { return m_Tick; }
+	void SetTick(int32_t tick) { m_Tick = tick; }
 
 protected:
 	void ReadElementInternal(BitIOReader& reader) override;
@@ -16,5 +19,5 @@ protected:
 	void ApplyWorldState(WorldState& world) const override;
 
 private:
-	uint_fast32_t m_Tick;
+	int32_t m_Tick = 0;
 };

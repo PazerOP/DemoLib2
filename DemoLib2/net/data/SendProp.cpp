@@ -12,8 +12,6 @@
 SendProp::SendProp(IBaseEntity* entity, const std::shared_ptr<const SendPropDefinition>& definition) : m_Definition(definition), m_Entity(entity)
 {
 	m_LastChangedTick = 0;
-
-	std::memset(&m_Data, 0, sizeof(m_Data));
 }
 
 SendProp::~SendProp()

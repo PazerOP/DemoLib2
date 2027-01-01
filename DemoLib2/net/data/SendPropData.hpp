@@ -2,8 +2,12 @@
 #include "misc/Vector.hpp"
 #include "misc/VectorXY.hpp"
 
+#include <cstring>
+
 union SendPropData
 {
+	SendPropData() noexcept { std::memset(static_cast<void*>(this), 0, sizeof(*this)); }
+
 	int32_t m_Int;
 	float m_Float;
 	Vector m_Vector;

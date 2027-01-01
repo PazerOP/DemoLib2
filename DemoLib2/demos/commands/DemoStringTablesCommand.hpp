@@ -13,8 +13,19 @@ class DemoStringTablesCommand : public TimestampedDemoCommand
 public:
 	DemoCommandType GetType() const override { return DemoCommandType::dem_stringtables; }
 
-	auto& GetTables() { return m_Tables; }
-	auto& GetTables() const { return m_Tables; }
+	const BitIOReader& GetRawData() const { return m_RawData; }
+
+	std::map<std::string, std::vector<StringTableEntry>>& GetTables()
+	{
+		EnsureDecoded();
+		m_Dirty = true;
+		return m_Tables;
+	}
+	const std::map<std::string, std::vector<StringTableEntry>>& GetTables() const
+	{
+		EnsureDecoded();
+		return m_Tables;
+	}
 
 protected:
 	void ReadElementInternal(BitIOReader& reader) override;
@@ -27,8 +38,15 @@ private:
 	static constexpr uint_fast16_t ENTRY_MAX_LENGTH = 4096;
 	static constexpr uint_fast16_t TABLENAME_MAX_LENGTH = 256;
 
-	void DecodeStringTables(BitIOReader& reader);
-	void DecodeStringTableEntry(BitIOReader& reader, std::vector<StringTableEntry>& entries);
+	void EnsureDecoded() const;
+	void DecodeStringTables(BitIOReader& reader) const;
+	void DecodeStringTableEntry(BitIOReader& reader, std::vector<StringTableEntry>& entries) const;
 
-	std::map<std::string, std::vector<StringTableEntry>> m_Tables;
+	BitIOReader m_RawData;
+	mutable bool m_Decoded = true;
+	bool m_Dirty = true;
+
+	mutable std::vector<std::string> m_TableOrder;
+	mutable std::map<std::string, std::vector<StringTableEntry>> m_Tables;
+	mutable std::map<std::string, std::vector<StringTableEntry>> m_ClientSideTables;
 };

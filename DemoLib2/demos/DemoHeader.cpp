@@ -3,7 +3,48 @@
 #include "BitIO/BitIOReader.hpp"
 #include "BitIO/BitIOWriter.hpp"
 
+#include <algorithm>
+#include <cstring>
 #include <iterator>
+
+namespace
+{
+	template<size_t N>
+	void CopyFixedString(char (&dst)[N], std::string_view src)
+	{
+		std::memset(dst, 0, N);
+		const size_t copyLen = std::min(src.size(), N - 1);
+		if (copyLen > 0)
+			std::memcpy(dst, src.data(), copyLen);
+	}
+
+	template<size_t N>
+	std::string_view FixedStringView(const char (&src)[N])
+	{
+		const char* nul = static_cast<const char*>(std::memchr(src, '\0', N));
+		return std::string_view(src, nul ? static_cast<size_t>(nul - src) : N);
+	}
+}
+
+DemoHeader::DemoHeader()
+{
+	std::memcpy(m_MagicToken, "HL2DEMO\0", sizeof(m_MagicToken));
+}
+
+bool DemoHeader::IsValid() const
+{
+	return std::memcmp(m_MagicToken, "HL2DEMO\0", sizeof(m_MagicToken)) == 0;
+}
+
+std::string_view DemoHeader::GetServerNameView() const { return FixedStringView(m_ServerName); }
+std::string_view DemoHeader::GetClientNameView() const { return FixedStringView(m_ClientName); }
+std::string_view DemoHeader::GetMapNameView() const { return FixedStringView(m_MapName); }
+std::string_view DemoHeader::GetGameDirectoryView() const { return FixedStringView(m_GameDirectory); }
+
+void DemoHeader::SetServerName(std::string_view value) { CopyFixedString(m_ServerName, value); }
+void DemoHeader::SetClientName(std::string_view value) { CopyFixedString(m_ClientName, value); }
+void DemoHeader::SetMapName(std::string_view value) { CopyFixedString(m_MapName, value); }
+void DemoHeader::SetGameDirectory(std::string_view value) { CopyFixedString(m_GameDirectory, value); }
 
 void DemoHeader::ReadElementInternal(BitIOReader& reader)
 {

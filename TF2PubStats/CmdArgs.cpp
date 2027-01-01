@@ -11,7 +11,7 @@ ExtendedCmdArgs::ExtendedCmdArgs()
 }
 
 static ExtendedCmdArgs s_Args;
-const BaseCmdArgs& GetBaseCmdArgs() { return s_Args; }
+static const bool s_RegisteredBaseArgs = (SetBaseCmdArgs(s_Args), true);
 const ExtendedCmdArgs& GetCmdArgs() { return s_Args; }
 
 bool ParseCmdArgs(int argc, char** argv)

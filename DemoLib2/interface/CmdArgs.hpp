@@ -11,3 +11,4 @@ struct BaseCmdArgs
 
 bool ParseCmdArgs(int argc, char** argv);
 const BaseCmdArgs& GetBaseCmdArgs();
+void SetBaseCmdArgs(const BaseCmdArgs& args);

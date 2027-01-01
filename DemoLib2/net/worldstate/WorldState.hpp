@@ -63,7 +63,7 @@ public:
 	std::optional<uint_fast32_t> m_EndTick;
 	uint_fast32_t m_BaseTick = 0;
 	uint_fast32_t m_Tick = 0;
-	uint_fast32_t m_DemoTick = 0;
+	int32_t m_DemoTick = 0;
 	float m_ServerFrameTime = NAN;
 	float m_ServerFrameTimeStdDev = NAN;
 

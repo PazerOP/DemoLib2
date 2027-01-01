@@ -35,8 +35,10 @@ const char* EnumToString(NetMessageType msg)
     ENUM2STR(NetMessageType::SVC_MENU);
     ENUM2STR(NetMessageType::SVC_GAMEEVENTLIST);
     ENUM2STR(NetMessageType::SVC_GETCVARVALUE);
+    ENUM2STR(NetMessageType::SVC_CMDKEYVALUES);
+    ENUM2STR(NetMessageType::SVC_SETPAUSETIMED);
 
     default:
-      throw std::invalid_argument("msg was not a valid NetMessageType");
+      return "UNKNOWN_NET_MESSAGE";
   }
 }

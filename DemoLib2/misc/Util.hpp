@@ -6,11 +6,11 @@
 #include <string>
 #include <type_traits>
 
-#define _M_xstr(a) _M_str(a)
-#define _M_str(a) #a
+#define DEMOLIB2_XSTR(a) DEMOLIB2_STR(a)
+#define DEMOLIB2_STR(a) #a
 
 #define ENUM2STR(val) \
-  case val: return _M_xstr(val)
+  case val: return DEMOLIB2_XSTR(val)
 
 #define STR_FILEBITS(reader) cc::reset << cc::fg::magenta << (reader).GetPosition().TotalBits() << ' '
 
@@ -96,8 +96,8 @@ static_assert(MinBits(3) == 2);
 static_assert(MinBits(4) == 3);
 static_assert(MinBits(7) == 3);
 
-inline const std::string& strfmt(std::string&& fmt) { return fmt; }
-template<class... Args> std::string&& strfmt(std::string&& fmt, const Args&... args)
+inline std::string strfmt(std::string fmt) { return fmt; }
+template<class... Args> std::string strfmt(std::string fmt, const Args&... args)
 {
 	const std::string strArgs[] = { tostr(args)... };
 	constexpr size_t arraySize = sizeof...(Args);
@@ -112,6 +112,6 @@ template<class... Args> std::string&& strfmt(std::string&& fmt, const Args&... a
 			fmt.replace(found, argLength, strArgs[i]);
 	}
 
-	return std::move(fmt);
+	return fmt;
 }
 

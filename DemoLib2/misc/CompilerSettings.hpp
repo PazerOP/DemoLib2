@@ -1,5 +1,7 @@
 #pragma once
 
+#ifdef _MSC_VER
+
 // Dangerous warnings that should be errors IMO
 #pragma warning(error : 4013)	// 'x' undefined; assuming extern returning int
 #pragma warning(error : 4020)	// 'x': too many actual parameters
@@ -31,3 +33,5 @@
 #pragma warning(disable : 4668)	// 'symbol' is not defined as a preprocessor macro, replacing with '0' for 'directives'
 #pragma warning(disable : 4710)	// 'function' : function not inlined
 #pragma warning(disable : 4820)	// 'bytes' bytes padding added after construct 'member_name'
+
+#endif // _MSC_VER

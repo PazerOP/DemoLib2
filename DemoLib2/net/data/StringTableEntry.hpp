@@ -13,7 +13,7 @@ public:
 	StringTableEntry(std::string&& string, BitIOReader&& reader);
 	StringTableEntry(std::string&& string, BitIOWriter&& writer);
 
-	inline const bool IsEmpty() const { return m_String.empty() && !GetUserDataReader().Length(); }
+	inline bool IsEmpty() const { return m_String.empty() && !GetUserDataReader().Length(); }
 
 	std::string& GetString() { return m_String; }
 	const std::string& GetString() const { return m_String; }

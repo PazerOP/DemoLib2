@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 BitIOWriter::BitIOWriter(bool autoGrow)
 {

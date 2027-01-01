@@ -7,8 +7,6 @@
 #include "net/entities/IBaseEntity.hpp"
 #include "net/worldstate/WorldState.hpp"
 
-#pragma warning(push)
-#pragma warning(disable : 4715)	// Not all control paths return a value
 uint_fast32_t EntityCoder::ReadUBitVar(BitIOReader& reader)
 {
 	const auto temp = reader.ReadInline<uint8_t>(6);
@@ -17,10 +15,9 @@ uint_fast32_t EntityCoder::ReadUBitVar(BitIOReader& reader)
 		case 0: return (temp >> 2);                                         // 4 bits
 		case 1: return (temp >> 2) | reader.ReadInline<uint8_t>(4) << 4;    // 8 bits
 		case 2: return (temp >> 2) | reader.ReadInline<uint8_t>(8) << 4;    // 12 bits
-		case 3: return (temp >> 2) | reader.ReadInline<uint32_t>(28) << 4;  // 32 bits
+		default: return (temp >> 2) | reader.ReadInline<uint32_t>(28) << 4; // 32 bits
 	}
 }
-#pragma warning(pop)
 
 uint_fast32_t EntityCoder::ReadFieldIndex(BitIOReader& reader, uint_fast32_t lastIndex)
 {

@@ -2,21 +2,32 @@
 
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <iostream>
+#include <string>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <Windows.h>
-
 #include <wincon.h>
 
 #undef min
 #undef max
+#else
+#include <unistd.h>
+#endif
 
 //#define OUTPUT_TO_DEBUGGER 1
 
 namespace cc
 {
-	int CommonConsoleStream::s_DefaultAttributes;
+	int CommonConsoleStream::s_DefaultAttributes = 0;
 	std::once_flag CommonConsoleStream::s_DefaultAttributesFlag;
+#ifdef _WIN32
+	static bool s_HasWin32Console = false;
+#endif
 
 	static std::mutex s_OutputMutex;
 
@@ -152,35 +163,41 @@ namespace cc
 
 	CommonConsoleStream::CommonConsoleStream(FILE* stream) : std::ostream(this), m_Stream(stream)
 	{
+#ifdef _WIN32
 		std::call_once(s_DefaultAttributesFlag, []()
 		{
 			CONSOLE_SCREEN_BUFFER_INFO cInfo;
-			if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &cInfo) != TRUE)
-				throw std::runtime_error("Failed to GetConsoleScreenBufferInfo");
-
-			s_DefaultAttributes = cInfo.wAttributes;
+			if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &cInfo) == TRUE)
+			{
+				s_DefaultAttributes = cInfo.wAttributes;
+				s_HasWin32Console = true;
+			}
 		});
-
-		//static_cast<std::streambuf*>(this)->setp(m_Buffer, std::size(m_Buffer));
-
-		//if (SetConsoleCP(CP_UTF8) != TRUE)
-		//	std::cout << "Failed to set console codepage to UTF-8" << std::endl;
-		//if (SetConsoleOutputCP(CP_UTF8) != TRUE)
-		//	std::cout << "Failed to set console output codepage to UTF-8" << std::endl;
+#endif
 	}
 
 	int CommonConsoleStream::sync()
 	{
 		std::lock_guard<decltype(s_OutputMutex)> lock(s_OutputMutex);
 
-		const auto dbg = std::string_view(pbase(), pptr() - pbase());
-		const size_t count = pptr() - pbase();
-		const auto bufSize = count + 1;
+		const size_t count = static_cast<size_t>(pptr() - pbase());
+#ifndef _WIN32
+		// On POSIX terminals, emit ANSI escape sequences directly if connected to a TTY;
+		// otherwise strip ANSI escape sequences so redirected output stays clean.
+		if (m_Stream && isatty(fileno(m_Stream)))
+		{
+			if (count > 0)
+				WriteAndFlush(pbase(), count);
+
+			pubseekpos(0, std::ios_base::out);
+			return 0;
+		}
+#endif
 
 		char escSeqBuf[256];
-		uint_fast8_t escSeqBufPos = 0;
+		size_t escSeqBufPos = 0;
 		char* unwrittenBegin = pbase();       // Last character that was parsed that was NOT part of an escape sequence
-		char* unwrittenEnd = pbase();    // Last non-escape-sequence character that was written to the output stream
+		char* unwrittenEnd = pbase();         // Last non-escape-sequence character that was written to the output stream
 
 		bool inEscSeq = false;
 		for (char* c = pbase(); c != pptr(); c++)
@@ -188,25 +205,38 @@ namespace cc
 			if (*c == '\x1B' && !inEscSeq)
 			{
 				inEscSeq = true;
+				escSeqBufPos = 0;
 
 				if (unwrittenBegin < unwrittenEnd)
-					WriteAndFlush(unwrittenBegin, unwrittenEnd - unwrittenBegin);
+					WriteAndFlush(unwrittenBegin, static_cast<size_t>(unwrittenEnd - unwrittenBegin));
 			}
 			else if (inEscSeq)
 			{
 				switch (*c)
 				{
 					case 'm':
-						escSeqBuf[escSeqBufPos++] = '\0';
+					case 'K':
+					case 'J':
+					case 'A':
+					case 'B':
+					case 'C':
+					case 'D':
+					case 'H':
+					case 'f':
+						if (*c != 'm' && escSeqBufPos + 1 < std::size(escSeqBuf))
+							escSeqBuf[escSeqBufPos++] = *c;
+						escSeqBuf[escSeqBufPos] = '\0';
 						ApplyEscapeSequence(std::string_view(escSeqBuf, escSeqBufPos));
 						escSeqBufPos = 0;
 						inEscSeq = false;
 						unwrittenBegin = c + 1;
+						unwrittenEnd = c + 1;
 						break;
 
 					default:
-						assert(escSeqBufPos < std::size(escSeqBuf));
-						escSeqBuf[escSeqBufPos++] = *c;    // Continue gather
+						if (escSeqBufPos + 1 < std::size(escSeqBuf))
+							escSeqBuf[escSeqBufPos++] = *c;    // Continue gather
+						break;
 				}
 			}
 			else
@@ -216,23 +246,24 @@ namespace cc
 		}
 
 		if (unwrittenBegin < unwrittenEnd)
-			WriteAndFlush(unwrittenBegin, unwrittenEnd - unwrittenBegin);
+			WriteAndFlush(unwrittenBegin, static_cast<size_t>(unwrittenEnd - unwrittenBegin));
 
-		pubseekpos(0, out);
+		pubseekpos(0, std::ios_base::out);
 		return 0;
 	}
 
 	void CommonConsoleStream::ApplyEscapeSequence(const std::string_view& escSeq)
 	{
 #ifdef _WIN32
-		char test = '\x1B';
+		if (!s_HasWin32Console)
+			return;
 
-		int pos;
+		int pos = 0;
 		{
 			int r, g, b;
-			if (sscanf_s(escSeq.data(), "[38;2;%i;%i;%i%n", &r, &g, &b, &pos) == 3 && pos == (escSeq.size() - 1))
+			if (sscanf_s(escSeq.data(), "[38;2;%i;%i;%i%n", &r, &g, &b, &pos) == 3 && static_cast<size_t>(pos) == escSeq.size())
 			{
-				// Not supported on windows
+				// Not supported on legacy Win32 console API
 				return;
 			}
 		}
@@ -249,7 +280,7 @@ namespace cc
 		{
 			int delta;
 			char dir;
-			if (sscanf_s(escSeq.data(), "[%i%1c%n", &delta, &dir, 1, &pos) == 2 && pos == (escSeq.size() - 1))
+			if (sscanf_s(escSeq.data(), "[%i%1c%n", &delta, &dir, 1, &pos) == 2 && static_cast<size_t>(pos) == escSeq.size())
 			{
 				switch (dir)
 				{
@@ -274,13 +305,12 @@ namespace cc
 				return;
 			}
 		}
-		if (int x, y; (sscanf_s(escSeq.data(), "[%i;%iH%n", &x, &y, &pos) == 2 || sscanf_s(escSeq.data(), "[%i;%if%n", &x, &y, &pos) == 2) && pos == (escSeq.size() - 1))
+		if (int x, y; (sscanf_s(escSeq.data(), "[%i;%iH%n", &x, &y, &pos) == 2 || sscanf_s(escSeq.data(), "[%i;%if%n", &x, &y, &pos) == 2) && static_cast<size_t>(pos) == escSeq.size())
 		{
 			SetCursorPos(x, y);
-
 			return;
 		}
-		if (int baseSetting; sscanf_s(escSeq.data(), "[%i%n", &baseSetting, &pos) == 1 && pos == (escSeq.size() - 1))
+		if (int baseSetting; sscanf_s(escSeq.data(), "[%i%n", &baseSetting, &pos) == 1 && static_cast<size_t>(pos) == escSeq.size())
 		{
 			if (baseSetting >= 30 && baseSetting <= 37)
 				SetConsoleColor(BaseColor(baseSetting - 30), false, false);
@@ -300,7 +330,7 @@ namespace cc
 
 					case 1:  // Bold
 					case 21: // Unbold
-						break;  // Not supported on Windows
+						break;  // Not supported on legacy Win32 console API
 
 					case 4:  // Underline
 						SetConsoleTextAttributes(COMMON_LVB_UNDERSCORE, COMMON_LVB_UNDERSCORE);
@@ -314,6 +344,12 @@ namespace cc
 						break;
 					case 27: // Uninvert
 						SetConsoleTextAttributes(0, COMMON_LVB_REVERSE_VIDEO);
+						break;
+
+					case 39: // Default foreground
+					case 49: // Default background
+						SetConsoleTextAttributes(s_DefaultAttributes, 0xFFFFFFFF);
+						break;
 
 					default:
 						assert(false);
@@ -321,23 +357,24 @@ namespace cc
 				}
 			}
 
-
 			return;
 		}
 
 		assert(false);
 		throw std::invalid_argument("Unknown escape sequence");
-
 #else
-		static_assert(false, "Unknown/unsupported platform");
+		(void)escSeq;
 #endif
 	}
 
 	void CommonConsoleStream::WriteAndFlush(const char* str, size_t count)
 	{
-		auto dbg = std::string_view(str, count);
-		auto written = fwrite(str, sizeof(*str), count, m_Stream);
+		if (!m_Stream || count == 0)
+			return;
+
+		const auto written = fwrite(str, sizeof(*str), count, m_Stream);
 		assert(written == count);
+		(void)written;
 
 		if (fflush(m_Stream) != 0)
 			throw std::runtime_error("Failed to flush stream");
@@ -351,11 +388,8 @@ namespace cc
 	{
 		std::lock_guard<decltype(s_OutputMutex)> lock(s_OutputMutex);
 
-		const size_t count = pptr() - pbase();
-		const auto bufSize = count + 1;
-
-		char* const buf = (char*)_alloca(bufSize);
-		char* bufPos = buf;
+		std::string buf;
+		buf.reserve(static_cast<size_t>(pptr() - pbase()));
 
 		bool inEscSeq = false;
 		for (char* c = pbase(); c != pptr(); c++)
@@ -368,13 +402,19 @@ namespace cc
 					inEscSeq = false;
 			}
 			else
-				*(bufPos++) = *c;
+				buf.push_back(*c);
 		}
 
-		*(bufPos++) = '\0';
-
-		OutputDebugStringA(buf);
-		pubseekpos(0, out);
+#ifdef _WIN32
+		OutputDebugStringA(buf.c_str());
+#else
+		if (!buf.empty())
+		{
+			fwrite(buf.data(), 1, buf.size(), stderr);
+			fflush(stderr);
+		}
+#endif
+		pubseekpos(0, std::ios_base::out);
 		return 0;
 	}
 }

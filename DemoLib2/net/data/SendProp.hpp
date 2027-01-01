@@ -55,7 +55,6 @@ public:
 	auto GetLastChangedTick() const { return m_LastChangedTick; }
 
 	template<typename T> typename SendPropGetReturnType<T>::type Get() const;
-	template<> std::shared_ptr<Entity> Get<Entity>() const { return GetEHandleAsEntity(); }
 	void SetData(int32_t data);
 	void SetData(float data);
 	void SetData(const Vector& data);
@@ -121,6 +120,10 @@ template<> __forceinline const bool& SendProp::Get<bool>() const
 	assert(m_Definition->GetType() == SendPropType::Int);
 	assert(m_Definition->GetBitCount() == 1);
 	return *reinterpret_cast<const bool*>(&m_Data.m_Int);
+}
+template<> inline std::shared_ptr<Entity> SendProp::Get<Entity>() const
+{
+	return GetEHandleAsEntity();
 }
 
 __forceinline void SendProp::SetData(int32_t data)
